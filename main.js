@@ -1,8 +1,28 @@
 // Pizarra Local — envoltorio de escritorio (Electron)
-const {app, BrowserWindow, Menu, shell, dialog} = require('electron');
+const {app, BrowserWindow, Menu, shell, dialog, ipcMain} = require('electron');
 const path = require('path');
+const {pathToFileURL}=require('node:url');
+const {createLanService}=require('./lan.js');
 
 let win;
+const lan=createLanService();
+const editorURL=pathToFileURL(path.join(__dirname,'index.html')).href;
+function hostOnly(handler){
+  return (event,...args)=>{
+    if(!win||win.isDestroyed()||event.sender!==win.webContents||event.senderFrame!==event.sender.mainFrame||event.senderFrame.url!==editorURL)throw Error('Acceso no autorizado');
+    return handler(...args);
+  };
+}
+const lanHandlers={
+  interfaces:()=>lan.interfaces(),
+  start:(address,notes,title)=>lan.start(address,notes,title),
+  stop:id=>lan.stop(id),
+  status:id=>lan.status(id),
+  publish:(id,data,title)=>lan.publish(id,data,title),
+  resolve:(id,noteId)=>lan.resolveNote(id,noteId)
+};
+for(const [name,handler] of Object.entries(lanHandlers))ipcMain.handle('pizarra-lan:'+name,hostOnly(handler));
+
 
 function run(js) {
   if (win && !win.isDestroyed()) win.webContents.executeJavaScript(js).catch(() => {});
@@ -21,10 +41,14 @@ function createWindow() {
     icon: path.join(__dirname, 'icon.png'),
     backgroundColor: '#f2f2f2',
     show: false,
-    webPreferences: {contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false}
+    webPreferences: {contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, preload:path.join(__dirname,'preload.js')}
   });
   win.once('ready-to-show', () => win.show());
   win.loadFile(path.join(__dirname, 'index.html'));
+  const endLan=()=>lan.stop().catch(()=>{});
+  win.webContents.on('render-process-gone',endLan);
+  win.webContents.on('did-start-navigation',(_event,url,isInPlace,isMainFrame)=>{if(isMainFrame&&!isInPlace)endLan();});
+  win.on('closed',endLan);
   let closing=false,allowClose=false;
   win.on('close', async e=>{
     if(allowClose)return;
@@ -35,7 +59,7 @@ function createWindow() {
         const answer=await dialog.showMessageBox(win,{type:'warning',buttons:['Volver a la pizarra','Salir sin confirmar el guardado'],defaultId:0,cancelId:0,message:'No se pudo confirmar el guardado. Puedes volver a intentar o exportar una copia.'});
         if(answer.response!==1)return;
       }
-      allowClose=true;win.close();
+      await lan.stop();allowClose=true;win.close();
     }catch(err){
       if(!win.isDestroyed())dialog.showMessageBox(win,{type:'error',message:'No se pudo confirmar el guardado.',detail:String(err.message||err)});
     }finally{closing=false;}
@@ -106,6 +130,8 @@ const template = [
       {label: 'Alejar', click: () => run('zoomAt(innerWidth/2, innerHeight/2, 0.8)')},
       {type: 'separator'},
       {label: 'Comentarios', click: () => run("document.getElementById('commentsBtn').click()")},
+      {label: 'Sala Wi-Fi…', click: () => run('openLanPanel()')},
+      {label: 'Mis plantillas…', click: () => run('showTemplateBank()')},
       {label: 'Modo oscuro', click: () => run("document.getElementById('themeBtn').click()")},
       {label: 'Presentar marcos', accelerator: 'F5', click: () => run('present()')},
       {type: 'separator'},
@@ -132,5 +158,6 @@ else {
     createWindow();
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
   });
+  app.on('before-quit',()=>lan.stop().catch(()=>{}));
   app.on('window-all-closed', () => { if (!isMac) app.quit(); });
 }

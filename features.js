@@ -29,6 +29,7 @@ async function renderBoardList() {
 }
 async function switchAfterArchive(id) {
   if (S.board?.id !== id) return;
+  if(typeof stopLanSharing==='function')await stopLanSharing();
   clearTimeout(saveTimer); saveTimer = null; clearTimeout(viewSaveT);
   S.board = null; S.items = []; S.assets = {}; S.sel.clear(); reindex();
   const next = (await Store.all()).filter(PizarraCore.active).sort((a,b) => b.updated-a.updated)[0];

@@ -9,9 +9,9 @@ test('scripts válidos e incluidos en el paquete de escritorio',()=>{
   const html=read('index.html');
   const inline=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
   assert.equal(inline.length,2);
-  for(const source of [...inline,read('core.js'),read('features.js'),read('main.js')])new vm.Script(source);
+  for(const source of [...inline,read('core.js'),read('features.js'),read('advanced.js'),read('main.js'),read('preload.js'),read('lan.js'),read('guest/guest.js')])new vm.Script(source);
   const files=JSON.parse(read('package.json')).build.files;
-  for(const name of ['index.html','main.js','core.js','features.js'])assert.ok(files.includes(name),name);
+  for(const name of ['index.html','main.js','core.js','features.js','advanced.js','preload.js','lan.js','guest/**/*'])assert.ok(files.includes(name),name);
   assert.ok(html.indexOf('src="core.js"')<html.indexOf('src="features.js"'));
   assert.ok(html.indexOf('src="features.js"')<html.lastIndexOf('<script>'));
   for(const id of ['librarySearch','libraryFilter','boardList','versionsBtn','backupAll','restoreAll','layersPanel','layerList','backgroundSelect','teachMenu','settingsBtn','pdfProgress','pdfCancel','fileLibrary'])assert.ok(html.includes('id="'+id+'"'),id);
@@ -35,4 +35,16 @@ test('menú contextual instalado y conectado al gesto, sin impedir arrastrar',()
   assert.ok(features.includes("contextMenu.addEventListener('keydown'"));
   const inline=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
   new vm.Script(inline[0]+'\n'+features+'\n'+inline[1]);
+});
+
+test('la sala está integrada al escritorio y solo comparte con consentimiento',()=>{
+  const html=read('index.html'),main=read('main.js'),advanced=read('advanced.js'),preload=read('preload.js');
+  for(const id of ['lanBtn','lanPanel','lanInterface','lanStart','lanStop','lanLink','lanNotes','lanNotice'])assert.ok(html.includes('id="'+id+'"'),id);
+  assert.ok(html.includes("await stopLanSharing()"));
+  assert.ok(main.includes('event.senderFrame.url!==editorURL'));
+  assert.ok(main.includes('contextIsolation: true, nodeIntegration: false, sandbox: true'));
+  assert.ok(preload.includes("exposeInMainWorld('PizarraLAN'"));
+  assert.ok(advanced.includes("confirm('¿Compartir todo el contenido visible"));
+  assert.ok(advanced.includes("S.board!==lanOwner"));
+  assert.ok(advanced.includes("i=>!i.hidden&&i.type!=='comment'"));
 });

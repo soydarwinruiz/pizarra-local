@@ -156,6 +156,19 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 #contextMenu .ctx-key{white-space:nowrap;color:var(--muted);font-size:10px}
 #contextMenu .ctx-danger:not(:disabled){color:#d32f2f}
 body.dark #contextMenu .ctx-danger:not(:disabled){color:#ff8585}
+
+#lanPanel{display:none;right:12px;top:80px;width:min(375px,94vw);max-height:78vh;overflow:auto;z-index:45;padding:14px}
+#lanPanel.open{display:block}#lanPanel h3{margin:0}#lanPanel p{line-height:1.45;margin:8px 0}
+#lanPanel select,#lanLink{width:100%;padding:8px;font:inherit;border:1px solid var(--border);border-radius:6px;background:var(--panel);color:var(--text);user-select:text}
+#lanPanel label{display:block;margin:8px 0}#lanPanel input[type=checkbox]{vertical-align:middle}
+.lan-note{border-top:1px solid var(--border);padding:10px 0;overflow-wrap:anywhere}
+.lan-note p{white-space:pre-wrap;max-height:110px;overflow:auto}
+#lanNotice{display:none;left:12px;bottom:10px;z-index:55;padding:7px 10px;align-items:center;gap:7px}
+#lanNotice.active{display:flex}#lanNotice .lan-dot{color:#df4444;font-size:17px}
+.tpl-bank-row{display:flex;align-items:center;gap:5px;border-bottom:1px solid var(--border);padding:7px 0}
+.tpl-bank-row .tpl-name{flex:1;min-width:0;overflow-wrap:anywhere}.tpl-bank-row small{display:block;color:var(--muted)}
+.tpl-bank-row .btns{justify-content:flex-end}
+@media(max-width:1050px){#lanPanel{top:130px}}@media(max-width:650px){#lanPanel{top:145px;max-height:66vh}.tpl-bank-row{flex-wrap:wrap}}
 </style>
 </head>
 <body>
@@ -197,6 +210,7 @@ body.dark #contextMenu .ctx-danger:not(:disabled){color:#ff8585}
   <button class="tb" id="presentBtn" title="Presentar marcos">▶</button>
   <button class="tb" id="exportBtn" title="Exportar / importar">⤓</button>
   <button class="tb" id="themeBtn" title="Modo oscuro">🌓</button>
+  <button class="tb" id="lanBtn" title="Sala Wi-Fi (compartir con el aula)" aria-label="Sala Wi-Fi">📡</button>
   <button class="tb" id="layersBtn" title="Capas" aria-label="Capas">▤</button>
   <button class="tb" id="teachBtn" title="Herramientas educativas" aria-label="Herramientas educativas">🎓</button>
   <button class="tb" id="settingsBtn" title="Controles" aria-label="Controles">⚙</button>
@@ -243,6 +257,18 @@ body.dark #contextMenu .ctx-danger:not(:disabled){color:#ff8585}
   <small style="color:var(--muted)">Todo se guarda automáticamente en este navegador (IndexedDB). Exporta a .json para hacer copias de seguridad o pasarlos a otro equipo.</small>
 </div>
 
+<div id="lanPanel" class="float ui" aria-label="Sala Wi-Fi">
+  <div class="btns" style="justify-content:space-between;align-items:center"><h3>Sala Wi-Fi</h3><button class="tb" id="lanClose" aria-label="Cerrar panel">✕</button></div>
+  <p id="lanStatus" role="status">Comparte una vista de este tablero con el aula, sin Internet.</p>
+  <div id="lanSetup"><label>Red local<select id="lanInterface"></select></label><label><input type="checkbox" id="lanAllowNotes" checked> Permitir aportes moderados</label>
+    <p><small>Se comparte todo el contenido visible del tablero actual, no solo el área de pantalla. Los comentarios y objetos ocultos no se envían. Usa una red de confianza: el enlace autoriza el acceso, pero HTTP no cifra los datos.</small></p>
+    <div class="btns"><button class="bt" id="lanRefresh">Actualizar redes</button><button class="bt on" id="lanStart">Iniciar sala</button></div>
+  </div>
+  <div id="lanRunning" hidden><label>Enlace para participantes<input id="lanLink" readonly aria-label="Enlace privado para participantes"></label><div class="btns"><button class="bt" id="lanCopy">Copiar enlace</button><button class="bt" id="lanStop">Finalizar sala</button></div>
+    <p id="lanViewers"></p><h4>Aportes pendientes</h4><div id="lanNotes"></div>
+  </div>
+</div>
+<button id="lanNotice" class="float bt" title="Abrir controles o detener la sala"><span class="lan-dot">●</span><span>Compartiendo en red local · Detener</span></button>
 <div id="contextMenu" class="menu float" role="menu" aria-label="Acciones de la pizarra"></div>
 
 <div id="exportMenu" class="menu float">
@@ -267,6 +293,7 @@ body.dark #contextMenu .ctx-danger:not(:disabled){color:#ff8585}
   <button class="mi" data-tpl="eisenhower">⏳ Matriz de Eisenhower</button>
   <button class="mi" data-tpl="timeline">📅 Línea de tiempo</button>
   <button class="mi" data-tpl="userjourney">🧑 Mapa de empatía</button>
+  <hr><button class="mi" id="templateBankBtn">▤ Mis plantillas</button>
 </div>
 
 <div id="timerPop" class="menu float">
@@ -306,6 +333,7 @@ body.dark #contextMenu .ctx-danger:not(:disabled){color:#ff8585}
 <input type="file" id="fileImg" accept="image/*,application/pdf,.pdf" multiple hidden>
 <input type="file" id="fileJson" accept=".json,application/json" hidden>
 <input type="file" id="fileLibrary" accept=".json,application/json" hidden>
+<input type="file" id="fileTemplate" accept=".json,application/json" hidden>
 
 <script src="core.js"></script>
 <script>
@@ -2700,6 +2728,7 @@ async function openBoard(id){
     if(S.board&&!await prepareClose())return false;
     const b=await Store.get(id);if(!PizarraCore.active(b))return false;
     if(pdfJob)pdfJob.cancelled=true;
+    if(typeof stopLanSharing==='function')await stopLanSharing();
     clearTimeout(saveTimer);saveTimer=null;clearTimeout(viewSaveT);closeMenus();if(S.crop)endCrop();hideCommentPop();if(S.presenting)exitPresent();closeSearch();
     S.board=b;S.items=b.items||[];S.assets=b.assets||{};imgCache.clear();
     const used=new Set(S.items.filter(i=>i.type==='image').map(i=>i.asset));for(const k of Object.keys(S.assets))if(!used.has(k))delete S.assets[k];
@@ -2922,6 +2951,7 @@ $('#clShow').onchange = e => { S.showComments = e.target.checked; if (!S.showCom
 
 </script>
 <script src="features.js"></script>
+<script src="advanced.js"></script>
 <script>
 window.addEventListener('resize',requestRender);
 window.addEventListener('beforeunload',e=>{if(!IS_ELECTRON&&(saveTimer||saving||saveRevision!==savedRevision||saveFailed||S.editingId)){commitEdit();saveNow();e.preventDefault();e.returnValue='';}});

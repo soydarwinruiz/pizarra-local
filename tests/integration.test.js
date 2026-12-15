@@ -48,3 +48,14 @@ test('la sala está integrada al escritorio y solo comparte con consentimiento',
   assert.ok(advanced.includes("S.board!==lanOwner"));
   assert.ok(advanced.includes("i=>!i.hidden&&i.type!=='comment'"));
 });
+
+test('banco de plantillas independiente y con acceso desde el menú',()=>{
+  const html=read('index.html'),advanced=read('advanced.js'),features=read('features.js');
+  assert.ok(html.includes('id="templateBankBtn"'));
+  assert.ok(html.includes('id="fileTemplate"'));
+  assert.ok(html.includes('src="advanced.js"'));
+  assert.ok(advanced.includes("indexedDB.open('pizarra-templates',1)"));
+  assert.ok(advanced.includes('PizarraCore.instantiateTemplate'));
+  const inline=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
+  new vm.Script(inline[0]+'\n'+features+'\n'+advanced+'\n'+inline[1]);
+});

@@ -57,3 +57,23 @@ test('selección múltiple, presentación y recorte',()=>{
   assert.equal(find(three,{presentation:true},'del'),undefined);
   assert.ok(find(three,{crop:true},'cropApply'));
 });
+
+test('plantillas duplican IDs, conexiones, grupos y recursos de imagen',()=>{
+  let n=0;
+  const template={items:[
+    {id:'a',type:'shape',groupId:'g',locked:true},
+    {id:'b',type:'image',groupId:'g',asset:'pic'},
+    {id:'c',type:'connector',from:{id:'a',x:1,y:2},to:{id:'b',x:3,y:4}},
+    {id:'d',type:'connector',from:{id:'externo',x:5,y:6},to:{id:'b',x:7,y:8}}
+  ],assets:{pic:'data:image/png;base64,AAA='}};
+  const x=C.instantiateTemplate(template,()=>String(++n));
+  assert.notEqual(x.items[0].id,'a');
+  assert.equal(x.items[0].groupId,x.items[1].groupId);
+  assert.equal(x.items[2].from.id,x.items[0].id);
+  assert.equal(x.items[2].to.id,x.items[1].id);
+  assert.equal(x.items[3].from.id,undefined);
+  assert.equal(x.items[0].locked,undefined);
+  assert.equal(x.assets[x.items[1].asset],template.assets.pic);
+  assert.equal(template.items[0].locked,true);
+  assert.throws(()=>C.instantiateTemplate({items:[{id:'a',type:'image',asset:'missing'}],assets:{}},()=>String(++n)));
+});

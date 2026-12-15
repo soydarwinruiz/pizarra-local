@@ -1,3 +1,25 @@
+# Pizarra Local 1.5.0 · Aula conectada (preliminar)
+
+## Sala Wi-Fi (escritorio)
+
+1. Abre un tablero sin datos sensibles y pulsa el icono 📡 o Ver → Sala Wi-Fi.
+2. Selecciona la red privada que comparte el aula. Puedes permitir aportes o usar solo lectura.
+3. Inicia la sala y comparte el enlace completo con los estudiantes. Pueden abrirlo en un navegador de celular, tablet o PC en la misma subred, sin instalar nada ni conectarse a Internet.
+4. La vista del tablero visible se actualiza aproximadamente cada 3 segundos. El docente revisa los aportes y puede incorporarlos como notas editables o descartarlos.
+5. Finaliza la sala desde el panel o el indicador de sesión. También se detiene al cambiar de tablero, cerrar la app o al caducar (3 horas).
+
+**Privacidad:** no se comparte el escritorio ni la biblioteca completa, solo una imagen JPEG del contenido visible del tablero actual. No se envían objetos ocultos ni comentarios. El enlace contiene un token aleatorio; HTTP no cifra el tráfico, así que usa una red de confianza y no incluyas datos personales. Los participantes que recibieron una imagen podrían conservarla. No abras puertos en el router. Si Windows solicita autorización de firewall, permite la aplicación solo en redes privadas. Redes escolares con aislamiento entre clientes pueden impedir la conexión. No es coedición simultánea del lienzo: es una vista compartida con aportes de texto moderados.
+
+## Banco de plantillas propias
+
+En el menú Plantillas → Mis plantillas, guarda una selección o el tablero visible, inserta recursos en otra clase, renombra, exporta, importa o elimina plantillas. Se conservan imágenes, grupos y conexiones internas, se generan nuevos identificadores y se desbloquean los objetos copiados. No se copian comentarios ni capas ocultas. El banco usa una base local independiente: exporta las plantillas importantes por separado. Límite de 100 plantillas, 40 MB y 10.000 objetos por plantilla.
+
+## Alcance de esta etapa
+
+Incluye sala local moderada y plantillas reutilizables. La IA local, APK Android, coedición multiusuario, grabación y exportación PPTX siguen pendientes. Se añadieron pruebas de red HTTP, permisos, límites de entrada, aislamiento de sesión y clonación de plantillas.
+
+---
+
 # Pizarra Local 1.4.1
 
 ## Menú contextual (1.4.1)

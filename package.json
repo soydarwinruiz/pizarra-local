@@ -1,7 +1,7 @@
 {
   "name": "pizarra-local",
   "productName": "Trazo",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "Trazo — pizarra infinita local para crear, enseñar y conectar ideas",
   "main": "main.js",
   "author": "Trazo",
@@ -32,11 +32,10 @@
       "preload.js",
       "lan.js",
       "guest/**/*",
-      "tiza-client.js",
       "updater.js",
       "tiza-ui.js",
-      "local-ai.js",
-      "brand/**/*"
+      "brand/**/*",
+      "core-ai-client.js"
     ],
     "icon": "icon.png",
     "directories": {

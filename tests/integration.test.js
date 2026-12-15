@@ -9,9 +9,9 @@ test('scripts válidos e incluidos en el paquete de escritorio',()=>{
   const html=read('index.html');
   const inline=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
   assert.equal(inline.length,2);
-  for(const source of [...inline,read('core.js'),read('features.js'),read('advanced.js'),read('main.js'),read('preload.js'),read('lan.js'),read('guest/guest.js'),read('tiza-client.js'),read('local-ai.js'),read('updater.js'),read('tiza-ui.js')])new vm.Script(source);
+  for(const source of [...inline,read('core.js'),read('features.js'),read('advanced.js'),read('main.js'),read('preload.js'),read('lan.js'),read('guest/guest.js'),read('tiza-client.js'),read('local-ai.js'),read('core-ai-client.js'),read('updater.js'),read('tiza-ui.js')])new vm.Script(source);
   const files=JSON.parse(read('package.json')).build.files;
-  for(const name of ['index.html','main.js','core.js','features.js','advanced.js','preload.js','lan.js','guest/**/*','tiza-client.js','local-ai.js','updater.js','tiza-ui.js','brand/**/*'])assert.ok(files.includes(name),name);
+  for(const name of ['index.html','main.js','core.js','features.js','advanced.js','preload.js','lan.js','guest/**/*','core-ai-client.js','updater.js','tiza-ui.js','brand/**/*'])assert.ok(files.includes(name),name);
   assert.ok(html.indexOf('src="core.js"')<html.indexOf('src="features.js"'));
   assert.ok(html.indexOf('src="features.js"')<html.lastIndexOf('<script>'));
   for(const id of ['librarySearch','libraryFilter','boardList','versionsBtn','backupAll','restoreAll','layersPanel','layerList','backgroundSelect','teachMenu','settingsBtn','pdfProgress','pdfCancel','fileLibrary'])assert.ok(html.includes('id="'+id+'"'),id);
@@ -75,26 +75,26 @@ test('IA y actualizaciones integradas sin acceso al tablero ni URLs arbitrarias'
   new vm.Script(inline[0]+'\n'+features+'\n'+advanced+'\n'+ui+'\n'+inline[1]);
 });
 
-test('IA independiente con selección nativa y nombre visible compatible con actualizaciones',()=>{
-  const html=read('index.html'),main=read('main.js'),ui=read('tiza-ui.js'),local=read('local-ai.js'),pkg=JSON.parse(read('package.json'));
-  for(const id of ['localAiBrowse','localAiConfig','localAiEngine','localAiModel','localAiApply','localAiStop'])assert.ok(html.includes('id="'+id+'"'),id);
-  assert.ok(main.includes("require('./local-ai.js')"));
-  assert.ok(!main.includes('createTizaClient'));
-  assert.ok(main.includes("properties:['openDirectory']"));
-  assert.ok(main.includes('Autorizar motor y modelo'));
-  assert.ok(local.includes("'--host','127.0.0.1'"));
-  assert.ok(local.includes('shell:false'));
+test('Trazo es un cliente del Núcleo IA; nunca arranca ni detiene el modelo compartido',()=>{
+  const html=read('index.html'),main=read('main.js'),ui=read('tiza-ui.js'),client=read('core-ai-client.js'),pre=read('preload.js'),pkg=JSON.parse(read('package.json'));
+  for(const id of ['coreDiscover','coreChoose','coreConnection','coreUrl','coreKey','coreModel','coreSave'])assert.ok(html.includes('id="'+id+'"'),id);
+  assert.ok(main.includes("require('./core-ai-client.js')"));
+  assert.ok(!main.includes('createLocalAI'));assert.ok(!main.includes('createTizaClient'));
+  assert.ok(!pkg.build.files.includes('local-ai.js'));assert.ok(!pkg.build.files.includes('tiza-client.js'));
+  assert.ok(!client.includes('child_process'));assert.ok(!client.includes('spawn('));
+  assert.ok(main.includes('safeStorage.encryptString'));assert.ok(main.includes('coreAI.cancel()'));
+  assert.ok(client.includes("'/chat/completions'"));assert.ok(client.includes("'/models'"));
+  assert.ok(ui.includes('aiApi.chooseDescriptor()'));assert.ok(pre.includes("pizarra-ai:discover"));
+  assert.ok(!html.includes('id="localAiPickModel"'));
   assert.ok(ui.includes('pizarra-display-name'));
-  assert.equal(pkg.build.appId,'local.pizarra.app');
-  assert.equal(pkg.productName,'Trazo');
+  assert.equal(pkg.build.appId,'local.pizarra.app');assert.equal(pkg.productName,'Trazo');
 });
-
-test('selector manual de GGUF y detección de instalación conocida',()=>{
+test('actualizador usa Node y ofrece recuperación con navegador y verificación local',()=>{
   const html=read('index.html'),main=read('main.js'),ui=read('tiza-ui.js'),pre=read('preload.js');
-  for(const id of ['localAiFind','localAiPickEngine','localAiPickModel','localAiDiagnostic','localAiEnginePath','localAiModelPath'])assert.ok(html.includes('id="'+id+'"'),id);
-  assert.ok(main.includes("properties:['openFile']"));assert.ok(main.includes("extensions:['gguf']"));
-  assert.ok(ui.includes("aiApi.chooseFile('model')"));
-  assert.ok(pre.includes("pizarra-ai:findExisting"));
+  assert.ok(main.includes('fetchImpl:(...args)=>fetch(...args)'));assert.ok(!main.includes('=>net.fetch('));
+  assert.ok(main.includes('updater.importLocal('));assert.ok(main.includes('updater.downloadUrl()'));
+  assert.ok(html.includes('id="updateBrowser"'));assert.ok(html.includes('id="updateImport"'));
+  assert.ok(ui.includes("updateAction('importLocal')"));assert.ok(pre.includes('pizarra-update:importLocal'));
 });
 
 test('identidad Trazo completa, perfil anterior y actualizaciones de transición',()=>{
@@ -104,7 +104,7 @@ test('identidad Trazo completa, perfil anterior y actualizaciones de transición
   assert.ok(main.includes("app.setPath('userData',profile)"));
   assert.ok(main.includes("app.setPath('sessionData',profile)"));
   assert.ok(main.includes("path.join(app.getPath('appData'),'Pizarra Local')"));
-  assert.ok(main.indexOf("app.setPath('userData',profile)")<main.indexOf('createLocalAI({configDir:'));
+  assert.ok(main.indexOf("app.setPath('userData',profile)")<main.indexOf('const coreAI=createCoreClient('));
   assert.ok(html.includes('id="brandHome"'));assert.ok(html.includes('src="brand/logo.svg"'));assert.ok(guest.includes('src="/logo.svg"'));
   assert.ok(workflow.includes('Pizarra.Local.Setup.$v.exe'));assert.ok(workflow.includes('PizarraLocal-$v-portable.exe'));
   const png=fs.readFileSync(path.join(root,'icon.png'));assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');

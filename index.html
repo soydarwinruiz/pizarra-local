@@ -197,6 +197,11 @@ body.dark #contextMenu .ctx-danger:not(:disabled){color:#ff8585}
 @media(max-width:1250px) and (min-width:1051px){#topLeft #boardName{width:150px}#brandHome span{max-width:72px}#topRight .tb{width:33px}}
 @media(max-width:1050px){#brandHome span{max-width:85px}#topLeft #boardName{width:min(180px,32vw)}}
 @media(max-width:650px){#brandHome span{display:none}#brandHome img{width:31px;height:31px}#brandHome{padding:2px}#topLeft #boardName{width:min(135px,28vw)}#saveState{min-width:44px;font-size:10px}}
+
+#coreManual{border:1px solid var(--border);border-radius:9px;padding:10px;margin:10px 0}
+#coreManual summary{cursor:pointer;font-weight:600}
+#coreManual input{width:100%;min-width:0;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--panel);color:var(--text);font:inherit;user-select:text}
+#coreConnection{white-space:pre-wrap}
 </style>
 </head>
 <body>
@@ -289,16 +294,18 @@ body.dark #contextMenu .ctx-danger:not(:disabled){color:#ff8585}
   <small style="color:var(--muted)">Todo se guarda automáticamente en este navegador (IndexedDB). Exporta a .json para hacer copias de seguridad o pasarlos a otro equipo.</small>
 </div>
 
-<div id="tizaPanel" class="float ui" aria-label="IA local independiente">
-  <div class="btns" style="justify-content:space-between;align-items:center"><h3>✦ IA local independiente</h3><button class="tb" id="tizaClose" aria-label="Cerrar panel IA">✕</button></div>
-  <p id="tizaStatus" role="status" aria-live="polite">Comprobando la conexión…</p>
-  <p id="localAiFolder" style="font-size:12px;overflow-wrap:anywhere"></p>
-  <div class="btns"><button class="bt on" id="localAiFind">Detectar IA instalada</button><button class="bt" id="localAiBrowse">Buscar carpeta…</button></div>
-  <div id="localAiConfig"><label>1. Motor llama.cpp<select id="localAiEngine" aria-label="Motor llama.cpp"></select></label><button class="bt" id="localAiPickEngine">Elegir llama-server…</button><p id="localAiEnginePath" class="ai-path"></p>
-  <label>2. Modelo GGUF<select id="localAiModel" aria-label="Modelo GGUF"></select></label><button class="bt on" id="localAiPickModel">Elegir archivo .gguf…</button><p id="localAiModelPath" class="ai-path"></p>
-  <p id="localAiDiagnostic" role="status"></p><button class="bt on" id="localAiApply" disabled>Usar estos archivos</button></div>
-  <div class="btns"><button class="bt" id="tizaConnect">Comprobar archivos</button><button class="bt" id="localAiStop">Apagar motor</button></div>
-  <p><small>Motor y modelo pueden estar en carpetas distintas. Detectar IA instalada busca en la ubicación habitual de Tiza; si no aparece, selecciona directamente el .gguf (normalmente dentro de ia-local/archivos). No se copian archivos ni se necesita abrir Tiza. Autoriza solo ejecutables de confianza. Un GGUF válido no garantiza que el modelo completo esté en buen estado.</small></p>
+<div id="tizaPanel" class="float ui" aria-label="Núcleo IA compartido">
+  <div class="btns" style="justify-content:space-between;align-items:center"><h3>✦ Núcleo IA</h3><button class="tb" id="tizaClose" aria-label="Cerrar panel IA">✕</button></div>
+  <p id="tizaStatus" role="status" aria-live="polite">Comprobando el servicio compartido…</p>
+  <p id="coreConnection" class="ai-path"></p>
+  <div class="btns"><button class="bt on" id="coreDiscover">Detectar Núcleo IA</button><button class="bt" id="tizaConnect">Comprobar conexión</button><button class="bt" id="coreChoose">Elegir conexión JSON…</button></div>
+  <details id="coreManual"><summary>Configurar conexión manual</summary>
+    <label>Dirección del servicio local<input id="coreUrl" type="url" placeholder="http://127.0.0.1:PUERTO/v1" autocomplete="off"></label>
+    <label>Clave local del Núcleo IA<input id="coreKey" type="password" autocomplete="new-password" maxlength="512"></label>
+    <label>Modelo (opcional)<input id="coreModel" placeholder="Modelo publicado por el núcleo" maxlength="200"></label>
+    <button class="bt on" id="coreSave">Guardar conexión</button>
+  </details>
+  <p><small>Trazo ya no inicia su propio motor ni selecciona archivos GGUF. Configura el modelo una sola vez en el Núcleo IA y mantenlo disponible. Tiza y Trazo compartirán ese servicio. Cerrar Trazo o cancelar una solicitud no apaga el centro. Solo se envía el tema que escribas. No se requiere Internet para generar.</small></p>
   <label>Recurso<select id="tizaMode"><option value="mindmap">Mapa mental</option><option value="flow">Diagrama de flujo</option><option value="activity">Actividad educativa</option><option value="lesson">Plan de clase</option></select></label>
   <label>Tema y grado (opcional)<textarea id="tizaTopic" maxlength="1500" rows="4" placeholder="Ej. Ciclo del agua, grado quinto, con ejemplos cotidianos"></textarea></label>
   <div class="btns"><button class="bt on" id="tizaGenerate">Generar borrador</button><button class="bt" id="tizaCancel" disabled>Cancelar generación</button></div>
@@ -308,7 +315,7 @@ body.dark #contextMenu .ctx-danger:not(:disabled){color:#ff8585}
   <div class="btns" style="justify-content:space-between;align-items:center"><h3>Actualizaciones</h3><button class="tb" id="updateClose" aria-label="Cerrar actualizaciones">✕</button></div>
   <p id="updateCurrent"></p><p id="updateStatus" role="status" aria-live="polite"></p>
   <progress id="updateProgress" max="100" value="0" hidden></progress>
-  <div class="btns"><button class="bt" id="updateCheck">Buscar actualización</button><button class="bt on" id="updateDownload" hidden>Descargar</button><button class="bt" id="updateCancel" hidden>Cancelar descarga</button><button class="bt on" id="updateInstall" hidden>Instalar y cerrar</button><button class="bt" id="updatePage">Ver versiones en GitHub</button></div>
+  <div class="btns"><button class="bt" id="updateCheck">Buscar actualización</button><button class="bt on" id="updateDownload" hidden>Descargar</button><button class="bt" id="updateCancel" hidden>Cancelar descarga</button><button class="bt on" id="updateInstall" hidden>Instalar y cerrar</button><button class="bt" id="updateBrowser" hidden>Descargar en navegador</button><button class="bt" id="updateImport" hidden>Verificar archivo descargado…</button><button class="bt" id="updatePage">Ver versiones en GitHub</button></div>
   <p><small>Se consulta GitHub al abrir y periódicamente. Incluye las versiones preliminares numeradas del proyecto. Las descargas se verifican con SHA-256; el instalador requiere tu confirmación. Windows puede advertir que la aplicación no está firmada.</small></p>
 </div>
 <div id="lanPanel" class="float ui" aria-label="Sala Wi-Fi">

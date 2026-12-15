@@ -23,3 +23,16 @@ test('el almacenamiento mantiene el nombre de base y migra sin eliminar tableros
   assert.ok(!html.includes('deleteObjectStore('));
   assert.ok(html.includes('tx.oncomplete'));
 });
+
+test('menú contextual instalado y conectado al gesto, sin impedir arrastrar',()=>{
+  const html=read('index.html'),features=read('features.js');
+  assert.ok(html.includes('id="contextMenu"'));
+  assert.ok(html.includes('openContextMenu(e.clientX,e.clientY)'));
+  assert.ok(html.includes('PizarraCore.rightDragStarted'));
+  assert.ok(html.includes("e.key==='F10'"));
+  assert.ok(features.includes('PizarraCore.contextEntries'));
+  assert.ok(features.includes("contextMenu.addEventListener('click'"));
+  assert.ok(features.includes("contextMenu.addEventListener('keydown'"));
+  const inline=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
+  new vm.Script(inline[0]+'\n'+features+'\n'+inline[1]);
+});

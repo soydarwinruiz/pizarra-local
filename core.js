@@ -48,5 +48,43 @@
   }
   function active(board) { return !!board && !board.trashedAt && !board.archivedAt; }
   function normalizeSearch(value) { return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
-  return {pageRange, inverse, apply, combine, active, normalizeSearch};
+  // A tiny movement is still a click, not a pan.
+  function rightDragStarted(dx,dy,threshold=5) { return Math.hypot(dx,dy)>=threshold; }
+  function contextEntries(items, state={}) {
+    const sel=items.filter(i=>!i.hidden), n=sel.length, one=n===1?sel[0]:null;
+    const unlocked=n>0&&sel.every(i=>!i.locked), someUnlocked=sel.some(i=>!i.locked);
+    const bodies=sel.filter(i=>!i.locked&&!['connector','comment'].includes(i.type));
+    const rotatable=sel.some(i=>!i.locked&&['sticky','shape','text','image','emoji','pen'].includes(i.type));
+    const cmd=(id,label,key='',disabled=false)=>({id,label,key,disabled:!!disabled});
+    const group=(label,entries)=>({label,entries});
+    if(state.presentation)return [
+      group('Presentación',[cmd('prev','Marco anterior','←',state.firstFrame),cmd('next','Marco siguiente','→',state.lastFrame),cmd('laser','Puntero láser'),cmd('spotlight','Foco visual'),cmd('ink','Anotar sobre la pizarra'),cmd('hand','Mover presentación'),cmd('exit','Salir de presentación','Esc')])
+    ];
+    if(state.crop)return [group('Recortar imagen',[cmd('cropApply','Aplicar recorte','Enter'),cmd('cropReset','Restablecer recorte'),cmd('cropCancel','Cancelar recorte','Esc')])];
+    const paste=cmd('paste','Pegar aquí','Ctrl+V',!state.clip&&!state.systemClipboard);
+    if(!n)return [
+      group('Edición',[paste,cmd('undo','Deshacer','Ctrl+Z',!state.undo),cmd('redo','Rehacer','Ctrl+Y',!state.redo),cmd('all','Seleccionar todo','Ctrl+A',!state.hasItems)]),
+      group('Insertar aquí',[cmd('newSticky','Nota adhesiva'),cmd('newText','Texto'),cmd('newShape','Rectángulo'),cmd('newFrame','Marco'),cmd('newComment','Comentario'),cmd('insertFile','Imagen o PDF…')]),
+      group('Lienzo',[cmd('fit','Ver todo','Shift+1'),cmd('zoom100','Zoom 100%','Ctrl+0'),cmd('grid',state.grid?'Ocultar cuadrícula':'Mostrar cuadrícula'),cmd('layers','Panel de capas'),cmd('save','Guardar tablero','Ctrl+S'),cmd('exportBoard','Exportar tablero PNG')])
+    ];
+    const groups=[];
+    if(one&&['sticky','shape','text','frame','connector'].includes(one.type))groups.push(group('Objeto',[cmd('edit','Editar texto','Enter',one.locked)]));
+    if(one?.type==='image')groups.push(group('Imagen',[cmd('crop','Recortar imagen','',one.locked||!!one.rot),...(one.crop?[cmd('uncrop','Quitar recorte','',one.locked)]:[]),cmd('natsize','Tamaño original','',one.locked)]));
+    if(one?.type==='comment')groups.push(group('Comentario',[cmd('openComment','Abrir conversación')]));
+    if(one?.type==='connector')groups.push(group('Conector',[cmd('straight','Línea recta','',one.locked),cmd('elbow','Línea en ángulo','',one.locked),cmd('curved','Línea curva','',one.locked),cmd('reverse','Invertir extremos','',one.locked)]));
+    groups.push(group('Edición',[cmd('cut','Cortar','Ctrl+X',!unlocked),cmd('copy','Copiar','Ctrl+C'),paste,cmd('dup','Duplicar','Ctrl+D'),cmd('del','Eliminar','Supr',!someUnlocked)]));
+    const org=[cmd('lock',sel.every(i=>i.locked)?'Desbloquear':'Bloquear','Ctrl+L'),cmd('hide','Ocultar capa'+(n>1?'s':'')),cmd('front','Traer al frente','Ctrl+]',!unlocked),cmd('back','Enviar al fondo','Ctrl+[',!unlocked)];
+    if(n>1)org.push(cmd('group','Agrupar','Ctrl+G',!unlocked));
+    if(sel.some(i=>i.groupId))org.push(cmd('ungroup','Desagrupar','Ctrl+Shift+G',!unlocked));
+    if(rotatable)org.push(cmd('rot90','Girar 90°'),cmd('rotm90','Girar −90°'),cmd('rot0','Restablecer giro'));
+    groups.push(group('Organizar',org));
+    if(bodies.length>1)groups.push(group('Alinear y distribuir',[
+      cmd('alignL','Alinear izquierda'),cmd('alignC','Centrar horizontalmente'),cmd('alignR','Alinear derecha'),cmd('alignT','Alinear arriba'),cmd('alignM','Centrar verticalmente'),cmd('alignB','Alinear abajo'),cmd('distH','Distribuir horizontalmente','',bodies.length<3),cmd('distV','Distribuir verticalmente','',bodies.length<3)
+    ]));
+    const extra=[cmd('copystyle','Copiar formato','Ctrl+Alt+C',!sel.some(i=>['sticky','shape','text','frame','image','pen','connector','emoji'].includes(i.type))),cmd('pastestyle','Pegar formato','Ctrl+Alt+V',!state.style||!someUnlocked),cmd('zoomsel','Centrar selección','Shift+2'),cmd('pngsel','Exportar selección PNG','',sel.every(i=>i.type==='comment'))];
+    if(!one||one.type!=='comment')extra.push(cmd('newComment','Añadir comentario'));
+    groups.push(group('Más acciones',extra));
+    return groups;
+  }
+  return {pageRange, inverse, apply, combine, active, normalizeSearch, rightDragStarted, contextEntries};
 });

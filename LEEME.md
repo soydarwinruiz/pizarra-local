@@ -1,4 +1,10 @@
-# Pizarra Local 1.4.0
+# Pizarra Local 1.4.1
+
+## Menú contextual (1.4.1)
+
+Clic derecho sin arrastrar abre un menú según el lugar: lienzo, objeto, selección múltiple, imagen, conector, recorte o presentación. Mantén y arrastra el botón derecho para mover el lienzo. También puedes abrirlo con Mayús+F10 y navegar con flechas; Esc lo cierra. Permite copiar, cortar, pegar en el punto, duplicar, eliminar, ordenar, agrupar, bloquear, ocultar, girar, alinear, editar, insertar objetos o comentarios, y exportar. Los objetos copiados conservan sus datos en el portapapeles interno; si el navegador no permite leer el portapapeles del sistema, usa Ctrl+V. Las capas ocultas pueden mostrarse desde Capas.
+
+### Novedades de 1.4.0
 
 Pizarra infinita, 100 % local, para educación y organización visual.
 

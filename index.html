@@ -145,10 +145,21 @@ body.presenting #presUI{display:flex}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(max-width:1050px){#topLeft{max-width:calc(100vw - 24px)}#boardName{width:min(180px,38vw)}#topRight{top:64px;right:12px;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 84px)}#panel,#search,#layersPanel{top:126px}#toolbar{top:calc(50% + 50px);max-height:calc(100vh - 230px)}}
 @media(max-width:650px){#topRight .tb{width:30px;height:30px}#timerBtn{width:auto!important}#topRight{max-width:calc(100vw - 24px)}#toolbar .tb{width:32px;height:32px}#panel{width:min(220px,65vw);max-height:48vh}#minimap{width:132px;height:84px}#search input{width:120px}#presUI{max-width:96vw;flex-wrap:wrap}#presUI .tb{width:30px}}
+
+#contextMenu{min-width:min(284px,calc(100vw - 16px));max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;z-index:75;overscroll-behavior:contain;padding:5px}
+#contextMenu .ctx-title{font-weight:700;padding:7px 9px;border-bottom:1px solid var(--border);margin-bottom:3px}
+#contextMenu .ctx-group{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:7px 9px 2px}
+#contextMenu .mi{min-height:31px;padding:6px 9px;justify-content:space-between;gap:18px}
+#contextMenu .mi:disabled{opacity:.4;cursor:default}
+#contextMenu .mi:disabled:hover{background:transparent}
+#contextMenu .mi:focus-visible{background:var(--hover);outline-offset:-2px}
+#contextMenu .ctx-key{white-space:nowrap;color:var(--muted);font-size:10px}
+#contextMenu .ctx-danger:not(:disabled){color:#d32f2f}
+body.dark #contextMenu .ctx-danger:not(:disabled){color:#ff8585}
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
+<canvas id="c" tabindex="0" aria-label="Lienzo de la pizarra. Menú contextual con clic derecho o Mayús F10."></canvas>
 <textarea id="editor" spellcheck="false"></textarea>
 <div id="richEditor" contenteditable="true" spellcheck="false"></div>
 <div id="richBar" class="float ui">
@@ -231,6 +242,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   <button class="bt" id="importBoard">📂 Importar tablero (.json)</button>
   <small style="color:var(--muted)">Todo se guarda automáticamente en este navegador (IndexedDB). Exporta a .json para hacer copias de seguridad o pasarlos a otro equipo.</small>
 </div>
+
+<div id="contextMenu" class="menu float" role="menu" aria-label="Acciones de la pizarra"></div>
 
 <div id="exportMenu" class="menu float">
   <button class="mi" data-ex="png">🖼 Exportar tablero como PNG</button>
@@ -1324,11 +1337,11 @@ function doCopy() {
   clip = {items, assets, text, box: unionBounds(items.map(bounds)), n: 0};
   return text;
 }
-function pasteClip() {
+function pasteClip(at) {
   if (!clip) return;
   Object.assign(S.assets, clip.assets);
   let dx, dy;
-  if (mouse.inside) { const w = toWorld(mouse.x, mouse.y); dx = w.x - (clip.box.x + clip.box.w / 2); dy = w.y - (clip.box.y + clip.box.h / 2); }
+  if (at || mouse.inside) { const w = at || toWorld(mouse.x, mouse.y); dx = w.x - (clip.box.x + clip.box.w / 2); dy = w.y - (clip.box.y + clip.box.h / 2); }
   else { clip.n++; dx = dy = 20 * clip.n; }
   const copies = cloneItems(clip.items, dx, dy);
   mutate(() => { addItems(copies); S.sel = new Set(copies.map(c => c.id)); });
@@ -1342,8 +1355,11 @@ document.addEventListener('paste', e => {
   const at = mouse.inside ? toWorld(mouse.x, mouse.y) : viewCenter();
   if (files.length) { files.forEach((f, i) => isPdf(f) ? addPdfFile(f, at) : addImageFile(f, {x: at.x + i * 30, y: at.y + i * 30})); return; }
   const t = e.clipboardData?.getData('text/plain') || '';
-  if (clip && (t === clip.text || !t)) return pasteClip();
-  if (t.trim()) {
+  if (clip && (t === clip.text || !t)) return pasteClip(at);
+  pasteTextAt(t,at);
+});
+function pasteTextAt(t,at){
+  if(typeof t==='string' && t.trim()) {
     const lines = t.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     let items;
     if (lines.length > 1 && lines.length <= 50) { // una nota por línea, en cuadrícula
@@ -1354,7 +1370,7 @@ document.addEventListener('paste', e => {
     items.forEach(i => i.type === 'text' && fitTextHeight(i));
     mutate(() => { addItems(items); S.sel = new Set(items.map(i => i.id)); });
   }
-});
+}
 
 /* ---------------- Imágenes: carga ---------------- */
 function addImageFile(file, at) {
@@ -1666,6 +1682,7 @@ function setTool(t) {
 }
 function updateCursor() {
   const t = S.tool;
+  if(drag?.mode==='pan'){canvas.style.cursor='grabbing';return;}
   if(S.presenting){canvas.style.cursor=presMode==='ink'?'crosshair':presMode==='pan'?'grab':'none';return;}
   if (S.painter && t === 'select' && !spaceDown) { canvas.style.cursor = 'copy'; return; }
   canvas.style.cursor = spaceDown || t === 'hand' ? (drag && drag.mode === 'pan' ? 'grabbing' : 'grab') : t === 'select' ? 'default' : t === 'text' ? 'text' : t === 'eraser' ? 'cell' : 'crosshair';
@@ -1687,6 +1704,10 @@ canvas.addEventListener('pointerdown', e => {
     const [a, b] = [...pointers.values()];
     drag = {mode: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), m0: {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2}, v0: {...S.view}};
     return;
+  }
+  if(e.button===2){
+    drag={mode:'pan',sx:p.x,sy:p.y,vx:S.view.x,vy:S.view.y,right:true,panned:false,pointerId:e.pointerId};
+    updateCursor();return;
   }
   if(S.presenting){
     if(presMode==='ink'){drag={mode:'pen',hl:false,pts:[[w.x,w.y]]};requestRender();return;}
@@ -1814,7 +1835,7 @@ canvas.addEventListener('pointermove', e => {
   const p = screenPt(e), w = toWorld(p.x, p.y);
   mouse = {x: p.x, y: p.y, inside: true};
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, p);
-  if(S.presenting && (presMode==='laser'||presMode==='spotlight')){presPoint=p;requestRender();return;}
+  if(S.presenting && drag?.mode!=='pan' && (presMode==='laser'||presMode==='spotlight')){presPoint=p;requestRender();return;}
   if (!drag) { hoverUpdate(p, w); return; }
   const z = S.view.z;
   switch (drag.mode) {
@@ -1824,7 +1845,13 @@ canvas.addEventListener('pointermove', e => {
       const nz = clamp(drag.v0.z * d / drag.d0, 0.05, 8), wx = (drag.m0.x - drag.v0.x) / drag.v0.z, wy = (drag.m0.y - drag.v0.y) / drag.v0.z;
       S.view = {z: nz, x: m.x - wx * nz, y: m.y - wy * nz}; break;
     }
-    case 'pan': S.view.x = drag.vx + p.x - drag.sx; S.view.y = drag.vy + p.y - drag.sy; if (Math.hypot(p.x - drag.sx, p.y - drag.sy) > 3) drag.panned = true; break;
+    case 'pan': {
+      const dx=p.x-drag.sx,dy=p.y-drag.sy;
+      if(drag.right&&!drag.panned&&!PizarraCore.rightDragStarted(dx,dy))break;
+      if(PizarraCore.rightDragStarted(dx,dy))drag.panned=true;
+      S.view.x=drag.vx+dx;S.view.y=drag.vy+dy;
+      break;
+    }
     case 'move': {
       let dx = w.x - drag.start.x, dy = w.y - drag.start.y;
       if (!drag.moved && Math.hypot(dx, dy) * z < 3) return;
@@ -1940,7 +1967,12 @@ function endPointer(e) {
   const d = drag; drag = null; S.guides = []; S.connHover = null;
   switch (d.mode) {
     case 'pinch': if (pointers.size === 0) scheduleSave(); else drag = null; break;
-    case 'pan': scheduleSave(); if (d.right && !d.panned) { /* clic derecho sin arrastre: nada */ } break;
+    case 'pan': {
+      if(d.right&&!d.panned&&e.pointerId===d.pointerId&&!PizarraCore.rightDragStarted(e.clientX-d.sx,e.clientY-d.sy)){
+        openContextMenu(e.clientX,e.clientY);
+      }else scheduleSave();
+      break;
+    }
     case 'none': if (d.editAfter) { changed(); startEdit(byId(d.editAfter), d.before); } if (d.openComment) { requestRender(); openCommentPop(d.openComment, {isNew: true, before: d.before}); } break;
     case 'move': {
       const sel = selectedItems(), lone = sel.length === 1 && sel[0].type === 'comment' ? sel[0] : null;
@@ -2002,7 +2034,8 @@ canvas.addEventListener('dblclick', e => {
   if (S.tool !== 'select') return;
   const before = snapshot(), t = mk('text', {x: w.x, y: w.y - 16}); addItems([t]); S.sel = new Set([t.id]); changed(); startEdit(t, before);
 });
-canvas.addEventListener('contextmenu', e => e.preventDefault());
+// El menú se abre al soltar el botón, independientemente del momento en que el sistema emita contextmenu.
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
 
 /* ---------------- Zoom ---------------- */
 function zoomAt(sx, sy, f) {
@@ -2230,8 +2263,10 @@ function doAction(a) {
 
 /* ---------------- Teclado ---------------- */
 window.addEventListener('keydown', e => {
+  if(e.target?.closest?.('#contextMenu'))return;
   if((switchingBoard||libraryBusy)&&!isTyping(e.target)&&e.key!=='Escape')return;
   if (isTyping(e.target)) { if (e.key === 'Escape' && e.target.id === 'searchInput') closeSearch(); return; }
+  if((e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))&&[canvas,document.body].includes(e.target)&&!$('#modalBg').classList.contains('open')){e.preventDefault();openContextFromKeyboard();return;}
   if(e.key==='Tab' && e.target!==document.body && e.target!==canvas)return;
   if(e.key==='Enter' && e.target?.tagName==='BUTTON')return;
   if (e.key === ' ') { if (!spaceDown) { spaceDown = true; updateCursor(); } e.preventDefault(); return; }
@@ -2665,7 +2700,7 @@ async function openBoard(id){
     if(S.board&&!await prepareClose())return false;
     const b=await Store.get(id);if(!PizarraCore.active(b))return false;
     if(pdfJob)pdfJob.cancelled=true;
-    clearTimeout(saveTimer);saveTimer=null;clearTimeout(viewSaveT);if(S.crop)endCrop();hideCommentPop();if(S.presenting)exitPresent();closeSearch();
+    clearTimeout(saveTimer);saveTimer=null;clearTimeout(viewSaveT);closeMenus();if(S.crop)endCrop();hideCommentPop();if(S.presenting)exitPresent();closeSearch();
     S.board=b;S.items=b.items||[];S.assets=b.assets||{};imgCache.clear();
     const used=new Set(S.items.filter(i=>i.type==='image').map(i=>i.asset));for(const k of Object.keys(S.assets))if(!used.has(k))delete S.assets[k];
     S.sel.clear();undoStack=[];redoStack=[];lastMerge=null;updateUndoBtns();reindex();savedRevision=saveRevision=0;saveFailed=false;
@@ -2708,7 +2743,7 @@ function showHelp() {
   ${K('V', 'Seleccionar')}${K('H', 'Mano / mover lienzo')}${K('N', 'Nota adhesiva')}${K('T', 'Texto')}${K('R', 'Rectángulo')}${K('O', 'Elipse')}
   ${K('L', 'Conector / flecha')}${K('P', 'Lápiz')}${K('M', 'Rotulador')}${K('E', 'Goma')}${K('F', 'Marco')}${K('S', 'Sellos / emojis')}${K('C', 'Comentario')}${K('I', 'Insertar imagen o PDF')}
   <tr><td colspan=2><b>Navegación</b></td></tr>
-  ${K('Rueda', 'Zoom')}${K('Shift Rueda', 'Desplazar horizontal')}${K('Espacio arrastrar', 'Mover lienzo')}${K('Clic-derecho arrastrar', 'Mover lienzo')}
+  ${K('Rueda', 'Zoom')}${K('Shift Rueda', 'Desplazar horizontal')}${K('Espacio arrastrar', 'Mover lienzo')}${K('Clic-derecho arrastrar', 'Mover lienzo')}${K('Clic-derecho', 'Menú contextual')}${K('Shift F10', 'Menú contextual con teclado')}
   ${K('Shift 1', 'Ver todo')}${K('Shift 2', 'Ir a la selección')}${K('Ctrl 0', 'Zoom 100%')}${K('Ctrl F', 'Buscar')}${K('G', 'Mostrar/ocultar cuadrícula')}
   </table><table>
   <tr><td colspan=2><b>Edición</b></td></tr>

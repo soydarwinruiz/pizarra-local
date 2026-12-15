@@ -4,6 +4,7 @@ const path = require('path');
 const {pathToFileURL}=require('node:url');
 const {createLanService}=require('./lan.js');
 const {createLocalAI}=require('./local-ai.js');
+const {sharedRoot}=require('./nucleo-ia');
 const {createUpdater}=require('./updater.js');
 const fs=require('node:fs');
 // Preserve the exact data/profile identity of installed Pizarra Local versions.
@@ -14,7 +15,7 @@ fs.mkdirSync(profile,{recursive:true});
 app.setPath('userData',profile);
 app.setPath('sessionData',profile);
 if(process.platform==='win32')app.setAppUserModelId('local.pizarra.app');
-const localAI=createLocalAI({configDir:app.getPath('userData')});
+const localAI=createLocalAI({configDir:app.getPath('userData'),root:sharedRoot(app.getPath('appData'))});
 let aiChoosing=false,aiConfiguring=false;
 const portable=!!process.env.PORTABLE_EXECUTABLE_DIR;
 let updateTimer=null,installBusy=false;

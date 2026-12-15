@@ -1,39 +1,15 @@
-# Trazo 1.8.0 · Identidad gráfica y configuración de IA
+# Trazo 1.9.0 · Núcleo IA compartido
 
-Trazo es la nueva identidad de Pizarra Local: marca, símbolo T con ramas, colores azul índigo y azul oscuro, logo del editor, icono de Windows, acceso directo, pantalla Acerca de, y sala Wi-Fi. El nombre técnico del repositorio y los identificadores de datos JSON/IndexedDB se mantienen.
+Trazo y Tiza 2.12 o posterior utilizan un único núcleo de IA independiente. Se inicia al generar, reutiliza el motor llama-server y el archivo GGUF ya instalados, atiende una solicitud a la vez y libera memoria después de cinco minutos sin uso. No se requiere abrir Tiza ni habilitar su permiso anterior. Los modelos y los tableros no se mueven ni se descargan de nuevo.
 
-## Seleccionar la IA
+1. Si ya seleccionaste el motor y el modelo en Trazo, conserva esa configuración.
+2. Si no, abre ✦ → Detectar IA instalada → Usar estos archivos. Se busca en %APPDATA%\Planeador Docente\ia-local. También puedes elegir directamente el ejecutable y el GGUF que ya tienes.
+3. Genera un borrador y revísalo antes de insertarlo. Mientras Tiza genera, Trazo espera en la cola. Puedes cancelar tu solicitud sin cancelar la de Tiza.
+4. Liberar motor si está inactivo no interrumpe solicitudes ajenas.
 
-1. Abre el panel ✦ y pulsa **Detectar IA instalada**. Busca el motor y los modelos en la carpeta habitual de Tiza, aunque Tiza esté cerrado.
-2. Si falta un archivo, pulsa **Elegir llama-server…** o **Elegir archivo .gguf…**. Pueden estar en carpetas distintas. En Tiza, el modelo suele estar en `%APPDATA%\Planeador Docente\ia-local\archivos` y el motor en la carpeta hermana `motor-b12815`. Al elegir una de esas carpetas, Trazo busca también en la carpeta raíz.
-3. Revisa ambas rutas, pulsa **Usar estos archivos** y autoriza únicamente un motor de confianza. La selección queda guardada. Si se detecta una cabecera incorrecta o un archivo incompleto, se explica el motivo. La detección no equivale a verificar todo el contenido del modelo: si no existe un GGUF completo, se necesita localizarlo o descargarlo.
-4. Genera un borrador. Trazo no necesita Tiza abierto. Puede consumir RAM adicional si ambos cargan el modelo.
-
-## Migración y actualización
-
-Se mantiene el appId `local.pizarra.app` y el perfil de datos de Pizarra Local, con sus tableros, plantillas y configuración. Haz una copia externa de tus datos antes de actualizar. La versión 1.8.0 publica instalador y portable con los nombres nuevos Trazo y los dos nombres antiguos como copias de transición para que los actualizadores 1.6 y 1.7 puedan reconocerla. Después de instalarla, el actualizador reconoce los nombres nuevos. Los ejecutables aún no están firmados.
+Se mantiene el appId, el perfil local y los datos de Pizarra Local/Trazo. Actualiza ambas aplicaciones: las versiones antiguas pueden seguir iniciando su propio motor. Las versiones de escritorio comparten el componente descrito en [NUCLEO-IA.md](NUCLEO-IA.md). El acceso solo es local al perfil del usuario y no hay servicio de Windows permanente. Los ejecutables todavía no están firmados.
 
 ---
-
-# Trazo (Pizarra Local 1.7.0) · IA independiente
-
-## Reutilizar un modelo instalado
-
-En Windows, abre el icono ✦, **Buscar carpeta de IA…** y selecciona la carpeta raíz que contiene el ejecutable llama-server.exe y un modelo .gguf. Si ya instalaste la IA en Tiza, normalmente es `%APPDATA%\Planeador Docente\ia-local` (no es necesario abrir Tiza). Se buscan los archivos en las subcarpetas hasta cuatro niveles. Elige el motor y modelo y autoriza su uso; usa solo archivos de confianza. No se descarga, copia, mueve ni borra ningún modelo. El programa inicia su propio servidor llama.cpp en 127.0.0.1, con una clave aleatoria y una solicitud a la vez, y lo apaga al cerrar o tras cinco minutos sin uso. Se conserva la selección en la carpeta de datos de la pizarra. Se requiere un motor compatible con las opciones de llama.cpp b12815 y un modelo de chat GGUF; no basta un ZIP o un modelo suelto sin motor. Si Tiza también tiene el modelo cargado, puede consumirse memoria adicional: cierra Tiza si es necesario. La detección verifica la estructura y cambios de archivos, no certifica la autenticidad del ejecutable seleccionado.
-
-## Nombre visible
-
-Trazo es el nombre visible inicial propuesto. Cámbialo desde Ayuda → Nombre visible de la aplicación; se guarda en este equipo. El identificador de instalación, el nombre de los ejecutables, el repositorio de actualizaciones y las bases de datos conservan los nombres anteriores para no romper las actualizaciones ni desplazar los tableros. El nombre completo del instalador y del acceso directo se mantiene hasta confirmar una marca definitiva.
-
----
-
-# Pizarra Local 1.6.0 · IA de Tiza y actualizaciones
-
-## Usar la IA que ya tienes instalada en Tiza
-
-Requiere Tiza 2.10.1 o posterior con su modelo local instalado. Abre Tiza, desbloquéalo y activa **Ayuda → Compartir IA local con Pizarra Local**. En Pizarra Local pulsa ✦ (IA local de Tiza), comprueba la conexión, elige mapa mental, diagrama de flujo, actividad o plan de clase, escribe el tema y genera un borrador. Revisa antes de insertar. Los nodos, marcos y conexiones son objetos editables, no imágenes.
-
-Se usa la instancia de llama.cpp de Tiza y el mismo modelo Qwen3, sin volver a descargarlo, sin Internet y sin enviar el tablero, nombres de estudiantes ni información académica. Solo se envía el tema introducido. Tiza debe estar abierto y el permiso activo. Una solicitud a la vez; se puede cancelar. La IA puede cometer errores.
 
 ## Actualizaciones desde el programa
 

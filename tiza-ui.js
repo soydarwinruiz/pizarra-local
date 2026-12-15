@@ -1,4 +1,4 @@
-/* IA local independiente, nombre visible y actualizaciones oficiales. */
+/* Núcleo IA compartido, nombre visible y actualizaciones oficiales. */
 'use strict';
 const aiApi=window.PizarraAI,updateApi=window.PizarraUpdates;
 let tizaJob=null,tizaResult=null,tizaConnected=false,tizaStatusEpoch=0,localAiChoosing=false,localAiScan=null;
@@ -30,7 +30,7 @@ async function checkTiza(){
     tizaConnected=state.ok&&state.installed&&!state.busy;
     $('#localAiFolder').textContent=state.folder||'Selecciona los archivos o detecta una IA existente.';
     if(!localAiScan){$('#localAiEnginePath').textContent=state.enginePath||'Motor sin seleccionar';$('#localAiModelPath').textContent=state.modelPath||'Modelo sin seleccionar';}
-    tizaMessage(state.ok?(state.busy?'IA ocupada. Comprueba de nuevo.':(state.running?'Motor en ejecución · ':'Archivos listos · ')+state.model+' · sin Internet'):(state.error||'Selecciona la carpeta de IA.'));
+    tizaMessage(state.ok?(state.busy?'Generación propia en curso.':state.maintenance?'Otra aplicación está actualizando los archivos de IA.':(state.running?'Núcleo compartido en ejecución · ':'Núcleo listo para arrancar · ')+state.model+(state.sharedBusy?' · otra solicitud en curso (puedes entrar en cola)':'')+(state.queued?' · '+state.queued+' en cola':'')+' · sin Internet'):(state.error||'Selecciona la carpeta de IA.'));
   }catch(e){if(epoch===tizaStatusEpoch){tizaConnected=false;tizaMessage(e.message);}}
   tizaControls();
 }
@@ -56,7 +56,7 @@ async function generateTiza(){
   if(tizaJob||!aiApi||!S.board||!tizaConnected||switchingBoard||libraryBusy||S.presenting)return;
   const mode=$('#tizaMode').value,topic=$('#tizaTopic').value.trim();if(!topic)return;
   const owner=S.board,job={owner,cancelled:false};tizaJob=job;tizaResult=null;tizaControls();
-  tizaMessage('Iniciando o utilizando el motor local. La generación puede tardar varios minutos. Puedes cancelar.');
+  tizaMessage('Solicitando al Núcleo IA compartido. Si otra aplicación lo usa, tu solicitud entra en cola. Puedes cancelar tu propia generación.');
   try{
     const raw=await aiApi.generate(mode,topic);
     if(tizaJob!==job||job.cancelled||S.board!==owner)return;

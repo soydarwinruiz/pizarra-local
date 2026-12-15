@@ -1,5 +1,4 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
-const {EventEmitter}=require('node:events');
 const {inspectFolder,validateSelection,createLocalAI,validateTopic}=require('../local-ai.js');
 async function fixture(t){
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'pizarra-local-ia-')),folder=path.join(root,'ia-local'),engine=path.join(folder,'motor-b12815'),models=path.join(folder,'archivos');
@@ -18,20 +17,18 @@ test('descubre motor y GGUF en la carpeta de IA sin ejecutar ni copiar',async t=
   assert.equal(await validateSelection(cfg,'win32'),cfg);
   await fs.appendFile(cfg.model.file,'change');await assert.rejects(validateSelection(cfg,'win32'));
 });
-test('motor independiente: configura, inicia loopback, genera y cierra',async t=>{
-  const f=await fixture(t);let spawnArgs,spawnCount=0,killed=false,posted;
-  const ai=createLocalAI({configDir:path.join(f.root,'config'),platform:'win32',portImpl:async()=>54321,
-    spawnImpl:(exe,args,opts)=>{spawnCount++;spawnArgs={exe,args,opts};const c=new EventEmitter();c.stderr=new EventEmitter();c.kill=()=>{killed=true;queueMicrotask(()=>c.emit('exit',0));};return c;},
-    fetchImpl:async(url,opt)=>{assert.ok(url.startsWith('http://127.0.0.1:54321/'));assert.match(opt.headers.Authorization,/^Bearer [a-f0-9]{64}$/);if(url.endsWith('/v1/models'))return new Response(JSON.stringify({data:[{id:'local'}]}));posted=JSON.parse(opt.body);return new Response(JSON.stringify({choices:[{finish_reason:'stop',message:{content:'{"titulo":"Agua"}'}}]}));}
-  });
-  t.after(()=>ai.stop());
+test('Trazo conserva selección y usa el cliente del núcleo compartido',async t=>{
+  const f=await fixture(t);let calls=0,selected,posted,stopped=false;
+  const client={status:async()=>({running:calls>0&&!stopped,model:'Qwen3-4B-Q4_K_M.gguf',busy:false,pid:1234}),chat:async(sel,b,signal)=>{calls++;selected=sel;posted=b;signal.throwIfAborted();return new Response(JSON.stringify({choices:[{finish_reason:'stop',message:{content:'{"titulo":"Agua"}'}}]}));},stopIfIdle:async()=>{stopped=true;return {stopped:true};}};
+  const ai=createLocalAI({configDir:path.join(f.root,'config'),platform:'win32',client});t.after(()=>ai.stop());
   assert.equal((await ai.status()).installed,false);
-  const d=await ai.discover(f.folder);assert.equal(d.models.length,1);assert.equal(spawnCount,0);
-  const cfg=ai.selection(0,0);await ai.configure(cfg);assert.equal(spawnCount,0);
-  assert.equal(await ai.generate('mindmap','Agua'),'{"titulo":"Agua"}');
-  assert.equal(spawnCount,1);assert.equal(spawnArgs.opts.shell,false);assert.ok(spawnArgs.args.includes('127.0.0.1'));assert.ok(spawnArgs.args.includes(cfg.model.file));assert.match(posted.messages[1].content,/Agua/);
-  await ai.stop();assert.equal(killed,true);assert.equal((await ai.status()).running,false);
-  const reopened=createLocalAI({configDir:path.join(f.root,'config'),platform:'win32'});assert.equal((await reopened.status()).installed,true);
+  const d=await ai.discover(f.folder);assert.equal(d.models.length,1);assert.equal(calls,0);
+  const cfg=ai.selection(0,0);await ai.configure(cfg);assert.equal(calls,0);
+  assert.equal(await ai.generate('mindmap','Agua'),'{"titulo":"Agua"}');assert.equal(calls,1);
+  assert.equal(selected.model,cfg.model.file);assert.equal(selected.engine,cfg.engine.file);assert.equal(selected.modelSize,cfg.model.size);assert.match(posted.messages[1].content,/Agua/);
+  assert.equal((await ai.status()).brokerPid,1234);
+  await ai.stop();assert.equal(stopped,true);
+  const reopened=createLocalAI({configDir:path.join(f.root,'config'),platform:'win32',client});assert.equal((await reopened.status()).installed,true);
 });
 test('validación de temas y selección explícita',()=>{assert.throws(()=>validateTopic('otro','agua'));assert.throws(()=>validateTopic('flow','a'.repeat(1501)));assert.equal(validateTopic('lesson',' Agua ').topic,'Agua');});
 

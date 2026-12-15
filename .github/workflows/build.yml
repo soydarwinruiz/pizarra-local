@@ -1,8 +1,8 @@
 name: Compilar app de escritorio
 on:
   push:
-    branches: [main]
-    paths: ['index.html', 'main.js', 'core.js', 'features.js', 'advanced.js', 'preload.js', 'lan.js', 'tiza-client.js', 'local-ai.js', 'updater.js', 'tiza-ui.js', 'guest/**', 'tests/**', 'package.json', 'package-lock.json', 'icon.png', 'brand/**', 'vendor/**', '.github/workflows/**']
+    branches: [main, 'mejoras/nucleo-ia']
+    paths: ['index.html', 'main.js', 'core.js', 'features.js', 'advanced.js', 'preload.js', 'lan.js', 'tiza-client.js', 'local-ai.js', 'nucleo-ia.js', 'updater.js', 'tiza-ui.js', 'guest/**', 'tests/**', 'package.json', 'package-lock.json', 'icon.png', 'brand/**', 'vendor/**', '.github/workflows/**']
   pull_request:
     branches: [main]
   release:
@@ -26,11 +26,13 @@ jobs:
       - run: npm run dist:win
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Probar arranque del núcleo desde el ejecutable empaquetado
+        run: node tests/nucleo-empaquetado.js dist/win-unpacked/Trazo.exe
       - name: Compatibilidad de actualización desde Pizarra Local 1.6 y 1.7
         shell: pwsh
         run: |
           $v = node -p "require('./package.json').version"
-          if ($v -eq '1.8.0') {
+          if ($v -in @('1.8.0','1.9.0')) {
             Copy-Item "dist/Trazo.Setup.$v.exe" "dist/Pizarra.Local.Setup.$v.exe"
             Copy-Item "dist/Trazo-$v-portable.exe" "dist/PizarraLocal-$v-portable.exe"
           }

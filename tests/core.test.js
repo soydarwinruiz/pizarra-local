@@ -77,3 +77,12 @@ test('plantillas duplican IDs, conexiones, grupos y recursos de imagen',()=>{
   assert.equal(template.items[0].locked,true);
   assert.throws(()=>C.instantiateTemplate({items:[{id:'a',type:'image',asset:'missing'}],assets:{}},()=>String(++n)));
 });
+
+test('IA local: recurso validado y geometría editable',()=>{
+  const raw=JSON.stringify({titulo:'Agua',nodos:[{id:'r',texto:'Agua',padre:null},{id:'a',texto:'Ciclo',padre:'r'},{id:'b',texto:'Uso',padre:'r'},{id:'c',texto:'Lluvia',padre:'a'}]});
+  const d=C.parseAiResource(raw);assert.equal(d.title,'Agua');assert.equal(d.nodes.length,4);
+  const p=C.layoutAiResource(d);assert.equal(p.nodes.length,4);assert.ok(p.width>=500);assert.ok(p.height>400);
+  assert.ok(p.nodes.find(n=>n.id==='r').y<p.nodes.find(n=>n.id==='a').y);
+  assert.throws(()=>C.parseAiResource('texto sin JSON'));
+  for(const nodos of [[{id:'r',texto:'x',padre:'r'},{id:'x',texto:'y',padre:null}],[{id:'r',texto:'x',padre:null},{id:'r',texto:'y',padre:'r'}],[{id:'r',texto:'x',padre:null},{id:'b',texto:'y',padre:null}]])assert.throws(()=>C.parseAiResource(JSON.stringify({titulo:'Prueba',nodos})));
+});

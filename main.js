@@ -1,8 +1,20 @@
 // Pizarra Local — envoltorio de escritorio (Electron)
-const {app, BrowserWindow, Menu, shell, dialog, ipcMain} = require('electron');
+const {app, BrowserWindow, Menu, shell, dialog, ipcMain, net} = require('electron');
 const path = require('path');
 const {pathToFileURL}=require('node:url');
 const {createLanService}=require('./lan.js');
+const {createTizaClient}=require('./tiza-client.js');
+const {createUpdater}=require('./updater.js');
+const fs=require('node:fs');
+const tizaAI=createTizaClient({appData:app.getPath('appData')});
+const portable=!!process.env.PORTABLE_EXECUTABLE_DIR;
+let updateTimer=null,installBusy=false;
+const updater=createUpdater({
+  current:app.getVersion(),portable,supported:app.isPackaged&&process.platform==='win32',
+  cacheDir:path.join(app.getPath('userData'),'actualizaciones'),
+  fetchImpl:(...args)=>net.fetch(...args),
+  notify:state=>{if(win&&!win.isDestroyed()&&!win.webContents.isDestroyed())win.webContents.send('pizarra-update:state',state);}
+});
 
 let win;
 const lan=createLanService();
@@ -22,6 +34,42 @@ const lanHandlers={
   resolve:(id,noteId)=>lan.resolveNote(id,noteId)
 };
 for(const [name,handler] of Object.entries(lanHandlers))ipcMain.handle('pizarra-lan:'+name,hostOnly(handler));
+for(const [name,handler] of Object.entries({status:()=>tizaAI.status(),generate:(mode,topic)=>tizaAI.generate(mode,topic),cancel:()=>tizaAI.cancel()}))ipcMain.handle('pizarra-ai:'+name,hostOnly(handler));
+const updateHandlers={
+  info:()=>updater.info(),
+  check:()=>updater.check(),
+  download:()=>updater.download(),
+  cancel:()=>updater.cancel(),
+  page:()=>shell.openExternal(updater.page),
+  install:async()=>{
+    if(installBusy||portable)throw Error('Esta operación no está disponible en modo portable');
+    installBusy=true;
+    try{
+      const {asset,file}=await updater.verified();
+      const result=await dialog.showMessageBox(win,{type:'question',buttons:['Ahora no','Instalar y cerrar Pizarra'],defaultId:0,cancelId:0,message:'Instalar Pizarra Local '+asset.version+'?',detail:'El archivo coincide con el tamaño y SHA-256 publicados en el repositorio oficial. Pizarra guardará el tablero y cerrará la sala Wi-Fi. El instalador puede mostrar una advertencia de Windows porque no tiene firma de código.'});
+      if(result.response!==1)return {ok:false,cancelled:true};
+      if(!await win.webContents.executeJavaScript('typeof prepareClose === "function" && prepareClose()'))throw Error('No se pudo confirmar el guardado. Exporta una copia antes de volver a intentar.');
+      tizaAI.cancel();await lan.stop();
+      const verified=await updater.verified();
+      const error=await shell.openPath(verified.file);if(error)throw Error(error);
+      app.quit();return {ok:true};
+    }finally{installBusy=false;}
+  },
+  savePortable:async()=>{
+    if(!portable||installBusy)throw Error('Esta operación requiere la versión portable');
+    installBusy=true;
+    try{
+      const {asset,file}=await updater.verified();
+      const choice=await dialog.showSaveDialog(win,{title:'Guardar nueva versión portable',defaultPath:path.join(process.env.PORTABLE_EXECUTABLE_DIR||app.getPath('downloads'),asset.name),filters:[{name:'Aplicación Windows',extensions:['exe']}]});
+      if(choice.canceled||!choice.filePath)return {ok:false,cancelled:true};
+      const verified=await updater.verified();
+      await fs.promises.copyFile(verified.file,choice.filePath,fs.constants.COPYFILE_EXCL);
+      shell.showItemInFolder(choice.filePath);return {ok:true};
+    }finally{installBusy=false;}
+  }
+};
+for(const [name,handler] of Object.entries(updateHandlers))ipcMain.handle('pizarra-update:'+name,hostOnly(handler));
+
 
 
 function run(js) {
@@ -46,9 +94,13 @@ function createWindow() {
   win.once('ready-to-show', () => win.show());
   win.loadFile(path.join(__dirname, 'index.html'));
   const endLan=()=>lan.stop().catch(()=>{});
-  win.webContents.on('render-process-gone',endLan);
+  win.webContents.on('render-process-gone',()=>{endLan();tizaAI.cancel();});
   win.webContents.on('did-start-navigation',(_event,url,isInPlace,isMainFrame)=>{if(isMainFrame&&!isInPlace)endLan();});
-  win.on('closed',endLan);
+  win.on('closed',()=>{endLan();tizaAI.cancel();clearInterval(updateTimer);updateTimer=null;});
+  if(app.isPackaged&&process.platform==='win32'){
+    win.webContents.once('did-finish-load',()=>{setTimeout(()=>{if(win&&!win.isDestroyed())updater.check();},4000);});
+    clearInterval(updateTimer);updateTimer=setInterval(()=>updater.check(),6*60*60*1000);updateTimer.unref?.();
+  }
   let closing=false,allowClose=false;
   win.on('close', async e=>{
     if(allowClose)return;
@@ -132,6 +184,7 @@ const template = [
       {label: 'Comentarios', click: () => run("document.getElementById('commentsBtn').click()")},
       {label: 'Sala Wi-Fi…', click: () => run('openLanPanel()')},
       {label: 'Mis plantillas…', click: () => run('showTemplateBank()')},
+      {label: 'IA local de Tiza…', click: () => run('openTizaPanel()')},
       {label: 'Modo oscuro', click: () => run("document.getElementById('themeBtn').click()")},
       {label: 'Presentar marcos', accelerator: 'F5', click: () => run('present()')},
       {type: 'separator'},
@@ -141,6 +194,7 @@ const template = [
   {
     label: 'Ayuda',
     submenu: [
+      {label: 'Buscar actualizaciones…', click: () => run('openUpdatePanel(true)')},
       {label: 'Atajos de teclado', click: () => run('showHelp()')},
       {role: 'toggleDevTools', label: 'Herramientas de desarrollo'},
       {type: 'separator'},
@@ -158,6 +212,6 @@ else {
     createWindow();
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
   });
-  app.on('before-quit',()=>lan.stop().catch(()=>{}));
+  app.on('before-quit',()=>{tizaAI.cancel();updater.cancel();clearInterval(updateTimer);lan.stop().catch(()=>{});});
   app.on('window-all-closed', () => { if (!isMac) app.quit(); });
 }

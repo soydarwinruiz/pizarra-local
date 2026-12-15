@@ -1,3 +1,17 @@
+# Pizarra Local 1.6.0 · IA de Tiza y actualizaciones
+
+## Usar la IA que ya tienes instalada en Tiza
+
+Requiere Tiza 2.10.1 o posterior con su modelo local instalado. Abre Tiza, desbloquéalo y activa **Ayuda → Compartir IA local con Pizarra Local**. En Pizarra Local pulsa ✦ (IA local de Tiza), comprueba la conexión, elige mapa mental, diagrama de flujo, actividad o plan de clase, escribe el tema y genera un borrador. Revisa antes de insertar. Los nodos, marcos y conexiones son objetos editables, no imágenes.
+
+Se usa la instancia de llama.cpp de Tiza y el mismo modelo Qwen3, sin volver a descargarlo, sin Internet y sin enviar el tablero, nombres de estudiantes ni información académica. Solo se envía el tema introducido. Tiza debe estar abierto y el permiso activo. Una solicitud a la vez; se puede cancelar. La IA puede cometer errores.
+
+## Actualizaciones desde el programa
+
+Instala o ejecuta 1.6.0 una vez para habilitar la función; versiones anteriores no tienen este actualizador. En Windows, Pizarra consulta automáticamente el repositorio oficial al iniciar y cada seis horas, sin interrumpir el trabajo, incluyendo versiones preliminares publicadas con etiquetas numéricas. El icono ⇪ avisa de una nueva versión; también se puede buscar en Ayuda → Buscar actualizaciones. Descarga el instalador completo dentro de la aplicación. Se comprueban tamaño y SHA-256 publicados por GitHub y se vuelve a verificar antes de instalar. Requiere confirmación, guarda el tablero y detiene la sala Wi-Fi antes de lanzar el instalador. No se instala silenciosamente. En modo portable se guarda el nuevo ejecutable en una ubicación elegida; hay que abrirlo manualmente. La consulta y descarga requieren Internet. Los binarios todavía no llevan firma de código de Windows; la verificación SHA-256 no equivale a una firma del fabricante.
+
+---
+
 # Pizarra Local 1.5.0 · Aula conectada (preliminar)
 
 ## Sala Wi-Fi (escritorio)

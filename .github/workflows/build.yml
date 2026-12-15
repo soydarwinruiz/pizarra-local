@@ -2,7 +2,7 @@ name: Compilar app de escritorio
 on:
   push:
     branches: [main]
-    paths: ['index.html', 'main.js', 'core.js', 'features.js', 'advanced.js', 'preload.js', 'lan.js', 'guest/**', 'tests/**', 'package.json', 'package-lock.json', 'icon.png', 'vendor/**', '.github/workflows/**']
+    paths: ['index.html', 'main.js', 'core.js', 'features.js', 'advanced.js', 'preload.js', 'lan.js', 'tiza-client.js', 'updater.js', 'tiza-ui.js', 'guest/**', 'tests/**', 'package.json', 'package-lock.json', 'icon.png', 'vendor/**', '.github/workflows/**']
   pull_request:
     branches: [main]
   release:

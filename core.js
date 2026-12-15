@@ -104,5 +104,34 @@
     }
     return {items,assets};
   }
-  return {pageRange, inverse, apply, combine, active, normalizeSearch, rightDragStarted, contextEntries, instantiateTemplate};
+  function parseAiResource(raw) {
+    if(typeof raw!=='string'||raw.length>64000)throw Error('Respuesta de IA inválida');
+    const cleaned=raw.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
+    let d;try{d=JSON.parse(cleaned);}catch{throw Error('La IA no devolvió JSON válido. Prueba con un tema más breve.');}
+    if(!d||typeof d.titulo!=='string'||!d.titulo.trim()||d.titulo.length>140||!Array.isArray(d.nodos)||d.nodos.length<2||d.nodos.length>24)throw Error('El recurso generado no tiene la estructura esperada.');
+    const ids=new Set();let roots=0;
+    const nodes=d.nodos.map(n=>{
+      if(!n||typeof n.id!=='string'||!(/^[a-zA-Z0-9_-]{1,32}$/.test(n.id))||ids.has(n.id)||typeof n.texto!=='string'||!n.texto.trim()||n.texto.length>240)throw Error('La IA generó un nodo no válido.');
+      if(n.padre===null){roots++;if(roots!==1||ids.size)throw Error('El recurso debe tener una única raíz inicial.');}
+      else if(typeof n.padre!=='string'||!ids.has(n.padre))throw Error('La IA generó una conexión inválida o cíclica.');
+      ids.add(n.id);return {id:n.id,text:n.texto.trim(),parent:n.padre};
+    });
+    if(roots!==1)throw Error('El recurso debe tener una raíz.');
+    return {title:d.titulo.trim(),nodes};
+  }
+  function layoutAiResource(resource){
+    const levels=new Map(),depths=new Map(),w=250,h=140,dx=45,dy=90;
+    for(const n of resource.nodes){
+      const depth=n.parent===null?0:depths.get(n.parent)+1;
+      depths.set(n.id,depth);if(!levels.has(depth))levels.set(depth,[]);levels.get(depth).push(n);
+    }
+    const max=Math.max(...[...levels.values()].map(a=>a.length)),width=max*w+(max-1)*dx,height=levels.size*h+(levels.size-1)*dy;
+    const nodes=[];
+    for(const [depth,row] of levels){
+      const rw=row.length*w+(row.length-1)*dx,offset=(width-rw)/2;
+      row.forEach((n,j)=>nodes.push({...n,x:offset+j*(w+dx),y:depth*(h+dy),w,h,depth}));
+    }
+    return {nodes,width,height};
+  }
+  return {pageRange, inverse, apply, combine, active, normalizeSearch, rightDragStarted, contextEntries, instantiateTemplate, parseAiResource, layoutAiResource};
 });

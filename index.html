@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Pizarra Local</title>
+<title>Trazo</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
 :root{--bg:#f2f2f2;--panel:#fff;--text:#1a1a1a;--muted:#6b6b6b;--border:#e3e3e3;--accent:#4262ff;--hover:#eef1ff;--shadow:0 2px 14px rgba(0,0,0,.12)}
@@ -220,7 +220,7 @@ body.dark #contextMenu .ctx-danger:not(:disabled){color:#ff8585}
   <button class="tb" id="presentBtn" title="Presentar marcos">▶</button>
   <button class="tb" id="exportBtn" title="Exportar / importar">⤓</button>
   <button class="tb" id="themeBtn" title="Modo oscuro">🌓</button>
-  <button class="tb" id="aiTizaBtn" title="Generar recursos con la IA local de Tiza" aria-label="IA local de Tiza">✦</button>
+  <button class="tb" id="aiTizaBtn" title="Generar recursos con IA local" aria-label="IA local">✦</button>
   <button class="tb" id="updateBtn" title="Buscar actualizaciones" aria-label="Actualizaciones">⇪</button>
   <button class="tb" id="lanBtn" title="Sala Wi-Fi (compartir con el aula)" aria-label="Sala Wi-Fi">📡</button>
   <button class="tb" id="layersBtn" title="Capas" aria-label="Capas">▤</button>
@@ -269,11 +269,13 @@ body.dark #contextMenu .ctx-danger:not(:disabled){color:#ff8585}
   <small style="color:var(--muted)">Todo se guarda automáticamente en este navegador (IndexedDB). Exporta a .json para hacer copias de seguridad o pasarlos a otro equipo.</small>
 </div>
 
-<div id="tizaPanel" class="float ui" aria-label="IA local de Tiza">
-  <div class="btns" style="justify-content:space-between;align-items:center"><h3>✦ IA local de Tiza</h3><button class="tb" id="tizaClose" aria-label="Cerrar panel IA">✕</button></div>
+<div id="tizaPanel" class="float ui" aria-label="IA local independiente">
+  <div class="btns" style="justify-content:space-between;align-items:center"><h3>✦ IA local independiente</h3><button class="tb" id="tizaClose" aria-label="Cerrar panel IA">✕</button></div>
   <p id="tizaStatus" role="status" aria-live="polite">Comprobando la conexión…</p>
-  <div class="btns"><button class="bt" id="tizaConnect">Comprobar conexión</button></div>
-  <p><small>Abre Tiza 2.10.1 o posterior, con su IA local instalada, y activa Ayuda → Compartir IA local con Pizarra Local. Solo se envía el tema escrito aquí, no el tablero ni información académica. Evita datos personales.</small></p>
+  <p id="localAiFolder" style="font-size:12px;overflow-wrap:anywhere"></p>
+  <div class="btns"><button class="bt on" id="localAiBrowse">Buscar carpeta de IA…</button><button class="bt" id="tizaConnect">Comprobar archivos</button><button class="bt" id="localAiStop">Apagar motor</button></div>
+  <div id="localAiConfig" hidden><label>Motor llama.cpp<select id="localAiEngine"></select></label><label>Modelo GGUF<select id="localAiModel"></select></label><button class="bt on" id="localAiApply">Usar estos archivos</button></div>
+  <p><small>Selecciona la carpeta que contiene llama-server y un modelo .gguf, por ejemplo la carpeta ia-local que ya descargaste en Tiza. No se copian archivos. Tiza puede estar cerrado. Autoriza únicamente un ejecutable de confianza. La IA se ejecuta en tu equipo y se apaga tras cinco minutos sin uso. Si falta memoria, cierra Tiza y otras aplicaciones.</small></p>
   <label>Recurso<select id="tizaMode"><option value="mindmap">Mapa mental</option><option value="flow">Diagrama de flujo</option><option value="activity">Actividad educativa</option><option value="lesson">Plan de clase</option></select></label>
   <label>Tema y grado (opcional)<textarea id="tizaTopic" maxlength="1500" rows="4" placeholder="Ej. Ciclo del agua, grado quinto, con ejemplos cotidianos"></textarea></label>
   <div class="btns"><button class="bt on" id="tizaGenerate">Generar borrador</button><button class="bt" id="tizaCancel" disabled>Cancelar generación</button></div>
@@ -2383,7 +2385,7 @@ $('#gridBtn').onclick = toggleGrid;
 $('#snapBtn').onclick = () => { S.snap = !S.snap; $('#snapBtn').classList.toggle('active', S.snap); savePrefs(); toast(S.snap ? 'Ajuste a cuadrícula activado' : 'Ajuste a cuadrícula desactivado (guías inteligentes activas)'); };
 $('#mmBtn').onclick = () => { S.minimap = !S.minimap; $('#mmBtn').classList.toggle('active', S.minimap); savePrefs(); requestRender(); };
 $('#themeBtn').onclick = () => { S.dark = !S.dark; document.body.classList.toggle('dark', S.dark); savePrefs(); requestRender(); };
-$('#boardName').addEventListener('change', () => { if (!S.board) return; S.board.name = $('#boardName').value.trim() || 'Sin título'; document.title = S.board.name + ' · Pizarra Local'; saveNow(); });
+$('#boardName').addEventListener('change', () => { if (!S.board) return; S.board.name = $('#boardName').value.trim() || 'Sin título'; document.title = S.board.name + ' · ' + appDisplayName(); saveNow(); });
 $('#boardName').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
 
 function openMenu(sel, anchor, side) {
@@ -2763,7 +2765,7 @@ async function openBoard(id){
     S.board=b;S.items=b.items||[];S.assets=b.assets||{};imgCache.clear();
     const used=new Set(S.items.filter(i=>i.type==='image').map(i=>i.asset));for(const k of Object.keys(S.assets))if(!used.has(k))delete S.assets[k];
     S.sel.clear();undoStack=[];redoStack=[];lastMerge=null;updateUndoBtns();reindex();savedRevision=saveRevision=0;saveFailed=false;
-    $('#boardName').value=b.name;document.title=b.name+' · Pizarra Local';$('#backgroundSelect').value=boardBackgrounds.includes(b.background)?b.background:'dots';
+    $('#boardName').value=b.name;document.title=b.name+' · '+appDisplayName();$('#backgroundSelect').value=boardBackgrounds.includes(b.background)?b.background:'dots';
     try{localStorage.setItem('pizarra-last',id);}catch{}
     if(b.view&&Number.isFinite(b.view.x)&&Number.isFinite(b.view.y)&&Number.isFinite(b.view.z)&&b.view.z>0)S.view={x:b.view.x,y:b.view.y,z:clamp(b.view.z,.05,8)};
     else{S.view={x:0,y:0,z:1};const cb=contentBounds();S.view=cb?viewFor(cb,80,1):{x:innerWidth/2,y:innerHeight/2,z:1};}
@@ -2795,7 +2797,7 @@ function welcomeItems() {
 /* ---------------- Ayuda / modal / toast ---------------- */
 function showHelp() {
   const K = (k, d) => `<tr><td>${k.split(' ').map(x => `<kbd>${x}</kbd>`).join(' ')}</td><td>${d}</td></tr>`;
-  $('#modal').innerHTML = `<button class="tb" style="position:absolute;right:12px;top:12px" onclick="closeModal()">✕</button><h2>Pizarra Local · Ayuda</h2>
+  $('#modal').innerHTML = `<button class="tb" style="position:absolute;right:12px;top:12px" onclick="closeModal()">✕</button><h2>${esc(appDisplayName())} · Ayuda</h2>
   <p>Una pizarra infinita estilo Miro que funciona 100% en tu ordenador. Todo se guarda automáticamente en este navegador.</p>
   <div class="cols"><table>
   <tr><td colspan=2><b>Herramientas</b></td></tr>

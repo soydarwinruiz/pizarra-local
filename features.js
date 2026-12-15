@@ -55,7 +55,7 @@ $('#boardList').addEventListener('click', async e => {
       if (S.board?.id === id) { if (!await prepareClose()) return; b = S.board; }
       else b = await Store.get(id);
       Object.assign(b, {name: name.trim() || 'Sin título', folder: folder.trim(), tags: tags.trim()});
-      if (S.board?.id === id) { $('#boardName').value = b.name; document.title = b.name + ' · Pizarra Local'; await saveNow(); } else await Store.put(b);
+      if (S.board?.id === id) { $('#boardName').value = b.name; document.title = b.name + ' · ' + appDisplayName(); await saveNow(); } else await Store.put(b);
     } else if (action === 'fav') {
       if (S.board?.id === id) { S.board.favorite = !S.board.favorite; await saveNow(); }
       else { b.favorite = !b.favorite; await Store.put(b); }

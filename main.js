@@ -3,10 +3,11 @@ const {app, BrowserWindow, Menu, shell, dialog, ipcMain, net} = require('electro
 const path = require('path');
 const {pathToFileURL}=require('node:url');
 const {createLanService}=require('./lan.js');
-const {createTizaClient}=require('./tiza-client.js');
+const {createLocalAI}=require('./local-ai.js');
 const {createUpdater}=require('./updater.js');
 const fs=require('node:fs');
-const tizaAI=createTizaClient({appData:app.getPath('appData')});
+const localAI=createLocalAI({configDir:app.getPath('userData')});
+let aiChoosing=false,aiConfiguring=false;
 const portable=!!process.env.PORTABLE_EXECUTABLE_DIR;
 let updateTimer=null,installBusy=false;
 const updater=createUpdater({
@@ -34,7 +35,34 @@ const lanHandlers={
   resolve:(id,noteId)=>lan.resolveNote(id,noteId)
 };
 for(const [name,handler] of Object.entries(lanHandlers))ipcMain.handle('pizarra-lan:'+name,hostOnly(handler));
-for(const [name,handler] of Object.entries({status:()=>tizaAI.status(),generate:(mode,topic)=>tizaAI.generate(mode,topic),cancel:()=>tizaAI.cancel()}))ipcMain.handle('pizarra-ai:'+name,hostOnly(handler));
+const aiHandlers={
+  status:()=>localAI.status(),
+  choose:async()=>{
+    if(aiChoosing||aiConfiguring)throw Error('Ya hay una selección de carpeta en curso');
+    aiChoosing=true;
+    try{
+      const state=await localAI.status();if(state.busy)throw Error('Cancela la generación antes de elegir otra carpeta');
+      const hint=path.join(app.getPath('appData'),'Planeador Docente','ia-local');
+      const result=await dialog.showOpenDialog(win,{title:'Carpeta con llama.cpp y el modelo GGUF',properties:['openDirectory'],defaultPath:state.folder||(fs.existsSync(hint)?hint:app.getPath('documents'))});
+      if(result.canceled||!result.filePaths.length)return null;
+      return await localAI.discover(result.filePaths[0]);
+    }finally{aiChoosing=false;}
+  },
+  configure:async(engineIndex,modelIndex)=>{
+    if(aiChoosing||aiConfiguring)throw Error('Ya hay una selección de carpeta en curso');
+    aiConfiguring=true;
+    try{
+      const cfg=localAI.selection(engineIndex,modelIndex);
+      const answer=await dialog.showMessageBox(win,{type:'warning',buttons:['Cancelar','Autorizar motor y modelo'],defaultId:0,cancelId:0,message:'¿Confiar en este motor local?',detail:'La pizarra ejecutará este programa instalado en tu equipo. Autoriza únicamente archivos obtenidos de una fuente de confianza.\nMotor: '+cfg.engine.file+'\nModelo: '+cfg.model.file+'\nNo se copiarán ni se modificarán los archivos.'});
+      if(answer.response!==1)return null;
+      return await localAI.configure(cfg);
+    }finally{aiConfiguring=false;}
+  },
+  generate:(mode,topic)=>{if(aiChoosing||aiConfiguring)throw Error('Termina la configuración de IA primero');return localAI.generate(mode,topic);},
+  cancel:()=>localAI.cancel(),
+  stop:()=>localAI.stop()
+};
+for(const [name,handler] of Object.entries(aiHandlers))ipcMain.handle('pizarra-ai:'+name,hostOnly(handler));
 const updateHandlers={
   info:()=>updater.info(),
   check:()=>updater.check(),
@@ -49,7 +77,7 @@ const updateHandlers={
       const result=await dialog.showMessageBox(win,{type:'question',buttons:['Ahora no','Instalar y cerrar Pizarra'],defaultId:0,cancelId:0,message:'Instalar Pizarra Local '+asset.version+'?',detail:'El archivo coincide con el tamaño y SHA-256 publicados en el repositorio oficial. Pizarra guardará el tablero y cerrará la sala Wi-Fi. El instalador puede mostrar una advertencia de Windows porque no tiene firma de código.'});
       if(result.response!==1)return {ok:false,cancelled:true};
       if(!await win.webContents.executeJavaScript('typeof prepareClose === "function" && prepareClose()'))throw Error('No se pudo confirmar el guardado. Exporta una copia antes de volver a intentar.');
-      tizaAI.cancel();await lan.stop();
+      await localAI.stop();await lan.stop();
       const verified=await updater.verified();
       const error=await shell.openPath(verified.file);if(error)throw Error(error);
       app.quit();return {ok:true};
@@ -85,7 +113,7 @@ function createWindow() {
     height: 900,
     minWidth: 800,
     minHeight: 500,
-    title: 'Pizarra Local',
+    title: 'Trazo',
     icon: path.join(__dirname, 'icon.png'),
     backgroundColor: '#f2f2f2',
     show: false,
@@ -94,9 +122,9 @@ function createWindow() {
   win.once('ready-to-show', () => win.show());
   win.loadFile(path.join(__dirname, 'index.html'));
   const endLan=()=>lan.stop().catch(()=>{});
-  win.webContents.on('render-process-gone',()=>{endLan();tizaAI.cancel();});
+  win.webContents.on('render-process-gone',()=>{endLan();localAI.stop().catch(()=>{});});
   win.webContents.on('did-start-navigation',(_event,url,isInPlace,isMainFrame)=>{if(isMainFrame&&!isInPlace)endLan();});
-  win.on('closed',()=>{endLan();tizaAI.cancel();clearInterval(updateTimer);updateTimer=null;});
+  win.on('closed',()=>{endLan();localAI.stop().catch(()=>{});clearInterval(updateTimer);updateTimer=null;});
   if(app.isPackaged&&process.platform==='win32'){
     win.webContents.once('did-finish-load',()=>{setTimeout(()=>{if(win&&!win.isDestroyed())updater.check();},4000);});
     clearInterval(updateTimer);updateTimer=setInterval(()=>updater.check(),6*60*60*1000);updateTimer.unref?.();
@@ -111,7 +139,7 @@ function createWindow() {
         const answer=await dialog.showMessageBox(win,{type:'warning',buttons:['Volver a la pizarra','Salir sin confirmar el guardado'],defaultId:0,cancelId:0,message:'No se pudo confirmar el guardado. Puedes volver a intentar o exportar una copia.'});
         if(answer.response!==1)return;
       }
-      await lan.stop();allowClose=true;win.close();
+      await localAI.stop();await lan.stop();allowClose=true;win.close();
     }catch(err){
       if(!win.isDestroyed())dialog.showMessageBox(win,{type:'error',message:'No se pudo confirmar el guardado.',detail:String(err.message||err)});
     }finally{closing=false;}
@@ -184,7 +212,7 @@ const template = [
       {label: 'Comentarios', click: () => run("document.getElementById('commentsBtn').click()")},
       {label: 'Sala Wi-Fi…', click: () => run('openLanPanel()')},
       {label: 'Mis plantillas…', click: () => run('showTemplateBank()')},
-      {label: 'IA local de Tiza…', click: () => run('openTizaPanel()')},
+      {label: 'IA local independiente…', click: () => run('openTizaPanel()')},
       {label: 'Modo oscuro', click: () => run("document.getElementById('themeBtn').click()")},
       {label: 'Presentar marcos', accelerator: 'F5', click: () => run('present()')},
       {type: 'separator'},
@@ -195,10 +223,11 @@ const template = [
     label: 'Ayuda',
     submenu: [
       {label: 'Buscar actualizaciones…', click: () => run('openUpdatePanel(true)')},
+      {label: 'Nombre visible de la aplicación…', click: () => run('changeAppDisplayName()')},
       {label: 'Atajos de teclado', click: () => run('showHelp()')},
       {role: 'toggleDevTools', label: 'Herramientas de desarrollo'},
       {type: 'separator'},
-      {label: 'Acerca de Pizarra Local', click: () => dialog.showMessageBox(win, {type: 'info', title: 'Pizarra Local', message: `Pizarra Local ${app.getVersion()}`, detail: 'Pizarra infinita 100 % local. Tus tableros se guardan en este equipo.'})}
+      {label: 'Acerca de la aplicación', click: () => run('showAppAbout()')}
     ]
   }
 ];
@@ -212,6 +241,6 @@ else {
     createWindow();
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
   });
-  app.on('before-quit',()=>{tizaAI.cancel();updater.cancel();clearInterval(updateTimer);lan.stop().catch(()=>{});});
+  app.on('before-quit',()=>{localAI.cancel();updater.cancel();clearInterval(updateTimer);lan.stop().catch(()=>{});});
   app.on('window-all-closed', () => { if (!isMac) app.quit(); });
 }

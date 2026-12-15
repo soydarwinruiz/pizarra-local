@@ -11,6 +11,9 @@ contextBridge.exposeInMainWorld('PizarraLAN',{
 
 contextBridge.exposeInMainWorld('PizarraAI',{
   status:()=>ipcRenderer.invoke('pizarra-ai:status'),
+  choose:()=>ipcRenderer.invoke('pizarra-ai:choose'),
+  configure:(engine,model)=>ipcRenderer.invoke('pizarra-ai:configure',engine,model),
+  stop:()=>ipcRenderer.invoke('pizarra-ai:stop'),
   generate:(mode,topic)=>ipcRenderer.invoke('pizarra-ai:generate',mode,topic),
   cancel:()=>ipcRenderer.invoke('pizarra-ai:cancel')
 });

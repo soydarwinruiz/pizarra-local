@@ -148,3 +148,11 @@ test('espacio configurable se guarda, restaura y exporta sin perder objetos',()=
   assert.ok(h.includes('workspaceClip'));assert.ok(f.includes('PizarraCore.rasterPDF(pages)'));
   assert.ok(m.includes("run('exportStaticPDF(false)')"));
 });
+
+test('Home comparte biblioteca y no modifica el tablero desde el inicio',()=>{
+  const h=read('index.html'),f=read('features.js'),ui=read('tiza-ui.js');
+  for(const id of ['projectHome','homeCards','homeNew','homeSearch','homeFolder','homeSort','homeResume','homeUpdates'])assert.ok(h.includes('id="'+id+'"'),id);
+  assert.ok(f.includes('async function boardLibraryAction(id,action)'));
+  assert.ok(f.includes('const all=await Store.all()'));assert.ok(f.includes('el.inert=on'));
+  assert.ok(h.includes('await showHome(false)'));assert.ok(ui.includes("$('#brandHome').onclick=()=>showHome()"));
+});

@@ -149,7 +149,9 @@ for(const [name,handler] of Object.entries(updateHandlers))ipcMain.handle('pizar
 
 
 function run(js) {
-  if (win && !win.isDestroyed()) win.webContents.executeJavaScript(js).catch(() => {});
+  const homeSafe=["newBoard()","showHome()","exportLibrary()","openUpdatePanel(true)","changeAppDisplayName()","showHelp()","showAppAbout()","document.getElementById('fileJson').click()","document.getElementById('themeBtn').click()"];
+  const guarded=homeSafe.includes(js)?js:'if(typeof homeVisible==="function"&&homeVisible()){toast("Abre un proyecto para usar esta herramienta");}else{'+js+'}';
+  if (win && !win.isDestroyed()) win.webContents.executeJavaScript(guarded).catch(() => {});
 }
 // Los atajos de edición los gestiona la propia página (registerAccelerator: false);
 // el menú solo los muestra. Si el foco está en un campo de texto se usa la acción nativa; si no, la de la pizarra.
@@ -217,7 +219,8 @@ const template = [
     label: 'Archivo',
     submenu: [
       {label: 'Nuevo tablero…', accelerator: 'CmdOrCtrl+N', click: () => run('newBoard()')},
-      {label: 'Mis tableros', accelerator: 'CmdOrCtrl+O', click: () => run("document.getElementById('sidebar').classList.add('open'); renderBoardList()")},
+      {label: 'Inicio de proyectos', accelerator: 'CmdOrCtrl+O', click: () => run('showHome()')},
+      {label: 'Biblioteca lateral', click: () => run("document.getElementById('sidebar').classList.add('open'); renderBoardList()")},
       {type: 'separator'},
       {label: 'Importar tablero (.json)…', click: () => run("document.getElementById('fileJson').click()")},
       {label: 'Guardar copia (.json)…', click: () => run('exportJSON()')},

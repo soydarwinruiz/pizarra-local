@@ -1,3 +1,9 @@
+# Inicio de proyectos · Trazo 1.11.0
+
+Trazo abre una pantalla de inicio con todos tus proyectos. El logotipo devuelve al Home después de guardar el tablero. Puedes crear, abrir, buscar, filtrar por carpeta, ordenar, marcar favoritos, duplicar, archivar, restaurar y eliminar desde la papelera; también importar proyectos JSON y hacer/restaurar copias de biblioteca. Recientes muestra hasta 12 y Todos muestra los activos. Las tarjetas indican nombre, formato y fecha; usan iconos de tipo de lienzo, no capturas de contenido. El Home comparte la biblioteca existente y mantiene el actualizador accesible. Regresar al editor no crea una copia del proyecto.
+
+---
+
 # Trazo 1.11.0 · Dimensiones y documentos portables
 
 - Pulsa el icono de dimensiones (rectángulo con marcas de regla), o Ver → Dimensiones del espacio de trabajo. Elige lienzo infinito, tamaño personalizado, A3/A4/A5, carta/legal, 16:9, 4:3 o cuadrado. Cambia unidad (px, mm, cm, pulgadas), orientación y posición. Vista previa y ajuste al contenido. Las dimensiones se guardan por tablero y se conservan en copias JSON y biblioteca.

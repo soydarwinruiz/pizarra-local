@@ -33,15 +33,14 @@ async function switchAfterArchive(id) {
   if(typeof stopLanSharing==='function')await stopLanSharing();
   clearTimeout(saveTimer); saveTimer = null; clearTimeout(viewSaveT);
   S.board = null; S.items = []; S.assets = {}; S.sel.clear(); reindex();
+  updateWorkspaceButton();if(homeVisible()){$('#boardName').value='';document.title=appDisplayName()+' · Mis proyectos';requestRender();return;}
   const next = (await Store.all()).filter(PizarraCore.active).sort((a,b) => b.updated-a.updated)[0];
   if (next) await openBoard(next.id); else await newBoard('Nuevo tablero');
 }
-$('#boardList').addEventListener('click', async e => {
-  const row = e.target.closest('.brow');
-  if (!row || libraryBusy) return;
+async function boardLibraryAction(id,action) {
+  if(libraryBusy||switchingBoard)return;
   libraryBusy = true;
   try {
-    const id = row.dataset.id, action = e.target.closest('[data-bact]')?.dataset.bact;
     let b = await Store.get(id); if (!b) return;
     if (!action) {
       if (!PizarraCore.active(b)) { toast('Restaura el tablero antes de abrirlo'); return; }
@@ -77,8 +76,9 @@ $('#boardList').addEventListener('click', async e => {
       await Store.purge(id); toast('Eliminado definitivamente');
     }
   } catch (err) { toast('No se completó la operación: ' + err.message); }
-  finally { libraryBusy = false; renderBoardList(); }
-});
+  finally { libraryBusy = false; renderBoardList();if(homeVisible())renderHome(); }
+}
+$('#boardList').addEventListener('click', e=>{const row=e.target.closest('.brow');if(row)boardLibraryAction(row.dataset.id,e.target.closest('[data-bact]')?.dataset.bact);});
 $('#librarySearch').addEventListener('input', renderBoardList);
 $('#libraryFilter').addEventListener('change', renderBoardList);
 async function exportLibrary() {
@@ -112,7 +112,7 @@ async function importLibrary(file) {
     });
     if (!confirm('Restaurar ' + boards.length + ' tableros como copias nuevas, sin sobrescribir los actuales?')) return;
     await Store.putBundle(boards,versions);
-    toast('Biblioteca restaurada como copias'); renderBoardList();
+    toast('Biblioteca restaurada como copias'); renderBoardList();if(homeVisible())renderHome();
   } catch(e) { toast('No se pudo restaurar: ' + e.message); }
 }
 $('#backupAll').onclick = exportLibrary;
@@ -542,3 +542,87 @@ async function exportStaticPDF(byFrame=false){
     const pdf=PizarraCore.rasterPDF(pages);download(new Blob([pdf],{type:'application/pdf'}),name);toast('PDF estático exportado');
   }catch(e){toast('No se pudo exportar PDF: '+e.message);}
 }
+
+
+/* Home de proyectos: usa los mismos registros, acciones y copias de la biblioteca. */
+let homeFilter='recent',homeRenderSeq=0,homeBusy=false;
+function homeVisible(){return document.body.classList.contains('home-visible');}
+function setHomeInert(on){
+  // Dialogs and update panel remain available above Home; all editor controls are inert.
+  for(const el of document.body.children){
+    if(['projectHome','modalBg','toast','updatePanel','fileJson','fileLibrary','fileTemplate'].includes(el.id)||el.tagName==='SCRIPT')continue;
+    el.inert=on;
+  }
+}
+function hideHome(){
+  if(!homeVisible())return;
+  $('#projectHome').hidden=true;document.body.classList.remove('home-visible');setHomeInert(false);
+  $('#updatePanel').classList.remove('open');document.title=S.board?S.board.name+' · '+appDisplayName():appDisplayName();requestRender();
+}
+async function showHome(save=true){
+  if(homeBusy||switchingBoard||libraryBusy)return false;
+  homeBusy=true;
+  try{
+    if(S.presenting)exitPresent();if(S.crop)endCrop();closeCommentPop();commitEdit();
+    if(save&&S.board&&!await prepareClose())return false;
+    if(pdfJob)pdfJob.cancelled=true;
+    if(typeof cancelTizaGeneration==='function')cancelTizaGeneration(true);
+    if(typeof stopLanSharing==='function')await stopLanSharing();
+    closeMenus();closeContextMenu();closeSearch();
+    for(const id of ['sidebar','layersPanel','lanPanel','tizaPanel','updatePanel'])$('#'+id).classList.remove('open');
+    if($('#modalBg').classList.contains('open'))closeModal();
+    $('#projectHome').hidden=false;document.body.classList.add('home-visible');setHomeInert(true);
+    document.title=appDisplayName()+' · Mis proyectos';await renderHome();$('#homeSearch').focus({preventScroll:true});return true;
+  }catch(e){toast('No se pudo abrir Inicio: '+e.message);return false;}
+  finally{homeBusy=false;}
+}
+function projectIcon(fixed){
+  return fixed?'<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="18" y="8" width="28" height="48" rx="2"/><path d="M24 21h16M24 28h16M24 35h12M24 42h16"/></svg>':'<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="7" y="11" width="50" height="42" rx="4"/><rect x="14" y="18" width="14" height="12" rx="2"/><rect x="36" y="33" width="14" height="12" rx="2"/><path d="M28 24h15v9M20 37h9m-9 5h9"/></svg>';
+}
+function projectAction(act,label){const b=document.createElement('button');b.type='button';b.className='bt';b.dataset.haction=act;b.textContent=label;return b;}
+async function renderHome(){
+  if(!homeVisible())return;
+  const seq=++homeRenderSeq;
+  try{
+    const all=await Store.all();if(seq!==homeRenderSeq||!homeVisible())return;
+    const active=all.filter(PizarraCore.active),base=homeFilter==='trash'?all.filter(b=>b.trashedAt):homeFilter==='archive'?all.filter(b=>b.archivedAt&&!b.trashedAt):homeFilter==='favorites'?active.filter(b=>b.favorite):active;
+    const folder=$('#homeFolder'),prior=folder.value,folders=[...new Set(base.map(b=>String(b.folder||'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+    folder.replaceChildren(new Option('Todas las carpetas',''));for(const name of folders)folder.add(new Option(name,name));folder.value=folders.includes(prior)?prior:'';
+    const q=PizarraCore.normalizeSearch($('#homeSearch').value.trim()),sort=$('#homeSort').value;
+    let rows=base.filter(b=>(!folder.value||b.folder===folder.value)&&(!q||PizarraCore.normalizeSearch([b.name,b.folder,b.tags].join(' ')).includes(q)));
+    rows.sort((a,b)=>sort==='name'?String(a.name||'').localeCompare(String(b.name||''),'es'):sort==='created'?(b.created||0)-(a.created||0):(b.updated||0)-(a.updated||0));
+    if(homeFilter==='recent'&&!q&&!folder.value){rows=rows.slice(0,12);}
+    $('#homeStatus').textContent=rows.length+' proyectos mostrados · '+active.length+' activos';
+    $('#homeResume').disabled=!S.board||!active.some(b=>b.id===S.board.id);
+    for(const b of document.querySelectorAll('[data-hfilter]'))b.setAttribute('aria-pressed',String(b.dataset.hfilter===homeFilter));
+    const grid=$('#homeCards');grid.replaceChildren();
+    for(const b of rows){
+      let page=null;try{page=PizarraCore.normalizeWorkspace(b.workspace);}catch{}
+      const card=document.createElement('article');card.className='project-card'+(b.id===S.board?.id?' current':'');card.dataset.project=b.id;
+      const open=document.createElement('button');open.type='button';open.className='project-open';open.dataset.haction='open';open.disabled=!PizarraCore.active(b);open.setAttribute('aria-label','Abrir '+(b.name||'Sin título'));
+      const art=document.createElement('div');art.className='project-art';art.innerHTML=projectIcon(!!page);
+      const format=document.createElement('span');format.className='project-format';format.textContent=page?page.w+' × '+page.h+' px':'Lienzo infinito';art.append(format);
+      const meta=document.createElement('div');meta.className='project-meta';const name=document.createElement('strong');name.textContent=b.name||'Sin título';name.title=name.textContent;
+      const group=document.createElement('small');group.textContent=(b.folder||'Sin carpeta')+(b.tags?' · '+b.tags:'');
+      const updated=document.createElement('small');updated.textContent=(b.items||[]).length+' elementos · '+new Date(b.updated||b.created||Date.now()).toLocaleDateString('es');
+      meta.append(name,group,updated);open.append(art,meta);card.append(open);
+      const actions=document.createElement('div');actions.className='project-actions';
+      const list=b.trashedAt?[['restore','Restaurar'],['purge','Eliminar definitivamente']]:b.archivedAt?[['restore','Desarchivar'],['trash','Papelera']]:[['fav',b.favorite?'Quitar favorito':'Favorito'],['meta','Organizar'],['dup','Duplicar'],['archive','Archivar'],['trash','Papelera']];
+      for(const [act,label] of list)actions.append(projectAction(act,label));card.append(actions);grid.append(card);
+    }
+    if(!rows.length){const empty=document.createElement('div');empty.className='home-empty';empty.textContent=q?'No hay proyectos que coincidan con la búsqueda.':homeFilter==='active'||homeFilter==='recent'?'No hay proyectos activos. Crea uno nuevo o importa un proyecto.':'No hay proyectos en esta vista.';grid.append(empty);}
+  }catch(e){if(seq===homeRenderSeq)$('#homeStatus').textContent='No se pudo cargar la biblioteca: '+e.message;}
+}
+$('#homeCards').addEventListener('click',async e=>{
+  const button=e.target.closest('[data-haction]'),card=button?.closest('[data-project]');if(!card||homeBusy||libraryBusy)return;
+  homeBusy=true;
+  try{await boardLibraryAction(card.dataset.project,button.dataset.haction==='open'?undefined:button.dataset.haction);}
+  finally{homeBusy=false;if(homeVisible())renderHome();}
+});
+for(const b of document.querySelectorAll('[data-hfilter]'))b.onclick=()=>{homeFilter=b.dataset.hfilter;renderHome();};
+$('#homeSearch').oninput=renderHome;$('#homeFolder').onchange=renderHome;$('#homeSort').onchange=renderHome;
+$('#homeNew').onclick=async()=>{if(homeBusy||libraryBusy)return;homeBusy=true;try{await newBoard();}finally{homeBusy=false;if(homeVisible())renderHome();}};
+$('#homeResume').onclick=()=>{if(S.board&&!homeBusy&&!libraryBusy)hideHome();};
+$('#homeImport').onclick=()=>$('#fileJson').click();$('#homeBackup').onclick=exportLibrary;$('#homeRestore').onclick=()=>$('#fileLibrary').click();
+$('#homeTheme').onclick=()=>$('#themeBtn').click();$('#homeUpdates').onclick=()=>openUpdatePanel(true);$('#homeAbout').onclick=showHomeAbout;
+function showHomeAbout(){showAppAbout();}

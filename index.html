@@ -232,6 +232,34 @@ body.dark{--chrome-ink:#edf1ff;--chrome-hover:#30394b;--chrome-selected:#3a465f;
 .workspace-dialog .workspace-error{font-size:12px;min-height:18px;margin:7px 0}
 .workspace-dialog .workspace-note{font-size:12px;color:var(--muted);line-height:1.45}
 .workspace-dialog .btns{margin:10px 0}
+
+#projectHome[hidden]{display:none!important}
+#projectHome{position:fixed;inset:0;z-index:69;overflow:auto;overscroll-behavior:contain;background:var(--bg);color:var(--text);user-select:text}
+.home-head{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px max(20px,calc((100vw - 1240px)/2));background:var(--panel);border-bottom:1px solid var(--border)}
+.home-logo,.home-head-actions,.home-create,.home-utilities,.home-tabs{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.home-logo img{width:40px;height:40px}.home-logo strong{font-size:24px;letter-spacing:-1px}.home-logo span{font-size:12px;color:var(--muted)}
+.home-inner{max-width:1240px;margin:auto;padding:32px 24px 50px}
+.home-welcome{display:flex;align-items:end;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.home-welcome h1{font-size:clamp(26px,4vw,38px);letter-spacing:-1px;margin:3px 0 8px}.home-welcome p{margin:5px 0;color:var(--muted)}
+.home-welcome .home-eyebrow{font-weight:700;font-size:11px;letter-spacing:1.6px}
+.home-create .bt{padding:12px 16px;font-weight:600}.home-utilities{margin:20px 0 24px}
+.home-tabs{border-bottom:1px solid var(--border);padding-bottom:10px}.home-tabs button[aria-pressed=true]{background:var(--chrome-selected);color:var(--chrome-ink);border-color:var(--chrome-line);font-weight:700}
+.home-search{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:18px 0 8px}.home-search label{display:grid;gap:5px;color:var(--muted);font-size:12px;min-width:150px}.home-search label:first-child{flex:1;min-width:200px}
+.home-search input,.home-search select{padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--text);font:inherit;min-width:0}
+#homeStatus{color:var(--muted);font-size:12px;margin:14px 0}
+#homeCards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(245px,100%),1fr));gap:16px}
+.project-card{min-width:0;border:1px solid var(--border);border-radius:12px;background:var(--panel);overflow:hidden;box-shadow:0 2px 8px rgba(25,36,61,.04)}
+.project-card.current{box-shadow:inset 0 0 0 2px var(--accent)}
+.project-open{display:block;width:100%;text-align:left;color:var(--text);background:transparent;border:0;padding:0;cursor:pointer;font:inherit}
+.project-art{height:116px;display:grid;place-items:center;background:var(--chrome-hover);border-bottom:1px solid var(--border);position:relative}
+.project-art svg{width:64px;height:64px;stroke:var(--chrome-ink);fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;opacity:.75}
+.project-format{position:absolute;right:10px;bottom:8px;font-size:10px;color:var(--muted);background:var(--panel);border:1px solid var(--border);padding:3px 6px;border-radius:5px}
+.project-meta{padding:14px 14px 8px;display:grid;gap:6px;min-width:0}.project-meta strong{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.project-meta small{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.project-actions{display:flex;gap:5px;padding:7px 12px 12px;flex-wrap:wrap}.project-actions .bt{font-size:11px;padding:5px 7px}
+.project-open:focus-visible,.project-card button:focus-visible{outline:2px solid var(--chrome-ink);outline-offset:-2px}
+.home-empty{grid-column:1/-1;text-align:center;border:1px dashed var(--border);padding:42px 20px;border-radius:12px;color:var(--muted)}
+body.home-visible #updatePanel{z-index:76;top:72px}
+@media(max-width:650px){.home-inner{padding:20px 14px 35px}.home-head{position:relative;flex-wrap:wrap;padding:10px 14px}.home-logo span{display:none}.home-search label{flex:1;min-width:130px}.home-create{width:100%}.home-welcome{align-items:start}body.home-visible #updatePanel{top:100px}}
 </style>
 </head>
 <body>
@@ -258,7 +286,7 @@ body.dark{--chrome-ink:#edf1ff;--chrome-hover:#30394b;--chrome-selected:#3a465f;
 </div>
 
 <div id="topLeft" class="float ui">
-  <button id="brandHome" title="Acerca de Trazo" aria-label="Acerca de Trazo"><img src="brand/logo.svg" alt=""><span data-brand-name>Trazo</span></button><div class="sep"></div>
+  <button id="brandHome" title="Inicio de proyectos" aria-label="Inicio de proyectos"><img src="brand/logo.svg" alt=""><span data-brand-name>Trazo</span></button><div class="sep"></div>
   <button class="tb" id="menuBtn" type="button" title="Tableros" aria-label="Tableros"><svg class="trazo-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
   <input id="boardName" value="" title="Nombre del tablero">
   <span id="saveState" role="status" aria-live="polite"></span>
@@ -431,6 +459,16 @@ body.dark{--chrome-ink:#edf1ff;--chrome-hover:#30394b;--chrome-selected:#3a465f;
    <label title="Mostrar los comentarios sobre el tablero"><input type="checkbox" id="clShow" checked> visibles</label></div>
   <div id="clList"></div>
 </div>
+<main id="projectHome" hidden aria-label="Inicio de proyectos">
+  <header class="home-head"><div class="home-logo"><img src="brand/logo.svg" alt=""><strong data-brand-name>Trazo</strong><span>Espacio de proyectos</span></div><div class="home-head-actions"><button class="bt" id="homeTheme">Cambiar tema</button><button class="bt" id="homeUpdates">Actualizaciones</button><button class="bt" id="homeAbout">Acerca de</button></div></header>
+  <div class="home-inner">
+    <div class="home-welcome"><div><p class="home-eyebrow">TU ESPACIO CREATIVO</p><h1>Mis proyectos</h1><p>Diseña, enseña y organiza tus ideas. Tus proyectos se guardan en este equipo.</p></div><div class="home-create"><button class="bt on" id="homeNew">+ Nuevo proyecto</button><button class="bt" id="homeResume">Continuar editando</button></div></div>
+    <div class="home-utilities"><button class="bt" id="homeImport">Importar proyecto</button><button class="bt" id="homeBackup">Copia de seguridad</button><button class="bt" id="homeRestore">Restaurar biblioteca</button></div>
+    <div class="home-tabs" role="group" aria-label="Vistas de proyectos"><button class="bt" data-hfilter="recent" aria-pressed="true">Recientes</button><button class="bt" data-hfilter="active" aria-pressed="false">Todos</button><button class="bt" data-hfilter="favorites" aria-pressed="false">Favoritos</button><button class="bt" data-hfilter="archive" aria-pressed="false">Archivados</button><button class="bt" data-hfilter="trash" aria-pressed="false">Papelera</button></div>
+    <div class="home-search"><label><span>Buscar proyectos</span><input id="homeSearch" type="search" placeholder="Nombre, carpeta, etiqueta…" autocomplete="off"></label><label><span>Carpeta</span><select id="homeFolder"><option value="">Todas las carpetas</option></select></label><label><span>Ordenar</span><select id="homeSort"><option value="updated">Última modificación</option><option value="name">Nombre</option><option value="created">Fecha de creación</option></select></label></div>
+    <p id="homeStatus" role="status" aria-live="polite">Cargando proyectos…</p><section id="homeCards" aria-label="Proyectos"></section>
+  </div>
+</main>
 <div id="modalBg"><div id="modal" class="float"></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="dropHint"></div>
@@ -1485,7 +1523,7 @@ const isTyping = t => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' ||
 document.addEventListener('copy', e => { if (isTyping(e.target) || !S.sel.size) return; const t = doCopy(); if (t) { e.clipboardData.setData('text/plain', t); e.preventDefault(); toast('Copiado'); } });
 document.addEventListener('cut', e => { if (isTyping(e.target) || !S.sel.size) return; const t = doCopy(); if (t) { e.clipboardData.setData('text/plain', t); e.preventDefault(); deleteSelection(); } });
 document.addEventListener('paste', e => {
-  if (isTyping(e.target)) return; e.preventDefault();
+  if (homeVisible()||isTyping(e.target)) return; e.preventDefault();
   const files = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith('image/') || isPdf(f));
   const at = mouse.inside ? toWorld(mouse.x, mouse.y) : viewCenter();
   if (files.length) { files.forEach((f, i) => isPdf(f) ? addPdfFile(f, at) : addImageFile(f, {x: at.x + i * 30, y: at.y + i * 30})); return; }
@@ -2398,6 +2436,7 @@ function doAction(a) {
 
 /* ---------------- Teclado ---------------- */
 window.addEventListener('keydown', e => {
+  if(homeVisible()){if(e.key==='Escape'&&$('#modalBg').classList.contains('open')&&!isTyping(e.target))closeModal();return;}
   if(e.target?.closest?.('#contextMenu'))return;
   if((switchingBoard||libraryBusy)&&!isTyping(e.target)&&e.key!=='Escape')return;
   if (isTyping(e.target)) { if (e.key === 'Escape' && e.target.id === 'searchInput') closeSearch(); return; }
@@ -2487,11 +2526,12 @@ $('#fileJson').addEventListener('change', async e => { for (const f of e.target.
 
 /* ---------------- Arrastrar y soltar archivos ---------------- */
 let dragDepth = 0;
-window.addEventListener('dragenter', e => { if ([...e.dataTransfer.types].includes('Files')) { dragDepth++; $('#dropHint').style.display = 'block'; } });
+window.addEventListener('dragenter', e => { if(homeVisible())return; if ([...e.dataTransfer.types].includes('Files')) { dragDepth++; $('#dropHint').style.display = 'block'; } });
 window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('#dropHint').style.display = 'none'; } });
 window.addEventListener('dragover', e => e.preventDefault());
 window.addEventListener('drop', async e => {
   e.preventDefault(); dragDepth = 0; $('#dropHint').style.display = 'none';
+  if(homeVisible()){for(const f of e.dataTransfer.files)if(f.name.toLowerCase().endsWith('.json'))await importJSONFile(f);return;}
   const w = toWorld(e.clientX, e.clientY); let i = 0;
   for (const f of e.dataTransfer.files) {
     if (f.type.startsWith('image/')) addImageFile(f, {x: w.x + i * 40, y: w.y + i * 40}), i++;
@@ -2839,7 +2879,7 @@ async function newBoard(name,welcome){
 }
 let switchingBoard=false;
 async function openBoard(id){
-  if(switchingBoard)return false;if(S.board?.id===id)return true;switchingBoard=true;
+  if(switchingBoard)return false;if(S.board?.id===id){hideHome();return true;}switchingBoard=true;
   try{
     if(S.board&&!await prepareClose())return false;
     const b=await Store.get(id);if(!PizarraCore.active(b))return false;
@@ -2854,7 +2894,7 @@ async function openBoard(id){
     try{localStorage.setItem('pizarra-last',id);}catch{}
     if(b.view&&Number.isFinite(b.view.x)&&Number.isFinite(b.view.y)&&Number.isFinite(b.view.z)&&b.view.z>0)S.view={x:b.view.x,y:b.view.y,z:clamp(b.view.z,.05,8)};
     else{S.view={x:0,y:0,z:1};const cb=workspaceRect()||contentBounds();S.view=cb?viewFor(cb,80,1):{x:innerWidth/2,y:innerHeight/2,z:1};}
-    $('#saveState').textContent='✓ Guardado';updatePanel();requestRender();return true;
+    $('#saveState').textContent='✓ Guardado';updatePanel();hideHome();requestRender();return true;
   }catch(e){toast('No se pudo abrir: '+e.message);return false;}finally{switchingBoard=false;}
 }
 function welcomeItems() {
@@ -3082,7 +3122,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){commitEdit
     const all=(await Store.all()).filter(PizarraCore.active),last=localStorage.getItem('pizarra-last');
     if(!all.length)await newBoard('Mi primer tablero',true);
     else await openBoard(all.find(b=>b.id===last)?last:all.sort((a,b)=>(b.updated||0)-(a.updated||0))[0].id);
-    requestRender();
+    requestRender();await showHome(false);
   }catch(e){console.error(e);$('#saveState').textContent='⚠ Almacenamiento no disponible';toast('No se abrió la biblioteca: '+e.message);}
 })();
 </script>

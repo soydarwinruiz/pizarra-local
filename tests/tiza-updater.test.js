@@ -31,3 +31,39 @@ test('el ejecutable solo se acepta si coinciden tamaño y SHA-256',async t=>{
   const asset={size:data.length,sha:crypto.createHash('sha256').update(data).digest('hex')};
   assert.equal(await verifyFile(file,asset),true);await assert.rejects(verifyFile(file,{...asset,size:1}));await assert.rejects(verifyFile(file,{...asset,sha:'0'.repeat(64)}));
 });
+
+test('cliente Tiza envía solo el tema y recibe un borrador por loopback',async t=>{
+  const {createTizaClient}=require('../tiza-client.js');
+  const http=require('node:http'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'pizarra-tiza-')),token='a'.repeat(64);
+  const dataDir=path.join(dir,'Planeador Docente','ia-local');fs.mkdirSync(dataDir,{recursive:true});
+  let requestBody;
+  const server=http.createServer(async(req,res)=>{
+    assert.equal(req.headers.authorization,'Bearer '+token);
+    res.setHeader('Content-Type','application/json');
+    if(req.url==='/status'){res.end(JSON.stringify({protocol:1,installed:true,model:'Qwen3 4B',busy:false}));return;}
+    let body='';for await(const c of req)body+=c;requestBody=JSON.parse(body);
+    res.end(JSON.stringify({result:JSON.stringify({titulo:'Agua',nodos:[{id:'r',texto:'Agua',padre:null},{id:'h',texto:'Hielo',padre:'r'}]})}));
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(async()=>{await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});fs.rmSync(dir,{recursive:true,force:true});});
+  fs.writeFileSync(path.join(dataDir,'puente-pizarra.json'),JSON.stringify({protocol:1,port:server.address().port,token}));
+  const client=createTizaClient({appData:dir});
+  assert.equal((await client.status()).model,'Qwen3 4B');
+  assert.equal(JSON.parse(await client.generate('mindmap','Agua')).titulo,'Agua');
+  assert.deepEqual(requestBody,{mode:'mindmap',topic:'Agua'});
+});
+test('descarga completa: se verifica y rechaza una respuesta alterada',async t=>{
+  const {createUpdater}=require('../updater.js'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'pizarra-updater-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const data=Buffer.from('instalador de prueba'),r=release('1.7.0');r.assets[0].size=data.length;r.assets[0].digest='sha256:'+crypto.createHash('sha256').update(data).digest('hex');
+  let corrupted=false;
+  const fetchImpl=async url=>{
+    if(url.includes('api.github.com'))return new Response(JSON.stringify([r]),{headers:{'Content-Type':'application/json'}});
+    const bytes=corrupted?Buffer.alloc(data.length,42):data;
+    return {ok:true,url:r.assets[0].browser_download_url,headers:new Headers({'content-length':String(bytes.length)}),body:new Response(bytes).body};
+  };
+  const make=()=>createUpdater({current:'1.6.0',portable:false,supported:true,cacheDir:dir,fetchImpl});
+  const good=make();assert.equal((await good.check()).phase,'available');assert.equal((await good.download()).phase,'ready');
+  const verified=await good.verified();assert.deepEqual(fs.readFileSync(verified.file),data);
+  corrupted=true;const bad=make();await bad.check();assert.equal((await bad.download()).phase,'error');await assert.rejects(bad.verified());
+});

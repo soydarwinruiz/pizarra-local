@@ -88,3 +88,11 @@ test('IA independiente con selección nativa y nombre visible compatible con act
   assert.equal(pkg.build.appId,'local.pizarra.app');
   assert.equal(pkg.productName,'Pizarra Local');
 });
+
+test('selector manual de GGUF y detección de instalación conocida',()=>{
+  const html=read('index.html'),main=read('main.js'),ui=read('tiza-ui.js'),pre=read('preload.js');
+  for(const id of ['localAiFind','localAiPickEngine','localAiPickModel','localAiDiagnostic','localAiEnginePath','localAiModelPath'])assert.ok(html.includes('id="'+id+'"'),id);
+  assert.ok(main.includes("properties:['openFile']"));assert.ok(main.includes("extensions:['gguf']"));
+  assert.ok(ui.includes("aiApi.chooseFile('model')"));
+  assert.ok(pre.includes("pizarra-ai:findExisting"));
+});

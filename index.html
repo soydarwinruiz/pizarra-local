@@ -273,9 +273,12 @@ body.dark #contextMenu .ctx-danger:not(:disabled){color:#ff8585}
   <div class="btns" style="justify-content:space-between;align-items:center"><h3>✦ IA local independiente</h3><button class="tb" id="tizaClose" aria-label="Cerrar panel IA">✕</button></div>
   <p id="tizaStatus" role="status" aria-live="polite">Comprobando la conexión…</p>
   <p id="localAiFolder" style="font-size:12px;overflow-wrap:anywhere"></p>
-  <div class="btns"><button class="bt on" id="localAiBrowse">Buscar carpeta de IA…</button><button class="bt" id="tizaConnect">Comprobar archivos</button><button class="bt" id="localAiStop">Apagar motor</button></div>
-  <div id="localAiConfig" hidden><label>Motor llama.cpp<select id="localAiEngine"></select></label><label>Modelo GGUF<select id="localAiModel"></select></label><button class="bt on" id="localAiApply">Usar estos archivos</button></div>
-  <p><small>Selecciona la carpeta que contiene llama-server y un modelo .gguf, por ejemplo la carpeta ia-local que ya descargaste en Tiza. No se copian archivos. Tiza puede estar cerrado. Autoriza únicamente un ejecutable de confianza. La IA se ejecuta en tu equipo y se apaga tras cinco minutos sin uso. Si falta memoria, cierra Tiza y otras aplicaciones.</small></p>
+  <div class="btns"><button class="bt on" id="localAiFind">Detectar IA instalada</button><button class="bt" id="localAiBrowse">Buscar carpeta…</button></div>
+  <div id="localAiConfig"><label>1. Motor llama.cpp<select id="localAiEngine" aria-label="Motor llama.cpp"></select></label><button class="bt" id="localAiPickEngine">Elegir llama-server…</button><p id="localAiEnginePath" class="ai-path"></p>
+  <label>2. Modelo GGUF<select id="localAiModel" aria-label="Modelo GGUF"></select></label><button class="bt on" id="localAiPickModel">Elegir archivo .gguf…</button><p id="localAiModelPath" class="ai-path"></p>
+  <p id="localAiDiagnostic" role="status"></p><button class="bt on" id="localAiApply" disabled>Usar estos archivos</button></div>
+  <div class="btns"><button class="bt" id="tizaConnect">Comprobar archivos</button><button class="bt" id="localAiStop">Apagar motor</button></div>
+  <p><small>Motor y modelo pueden estar en carpetas distintas. Detectar IA instalada busca en la ubicación habitual de Tiza; si no aparece, selecciona directamente el .gguf (normalmente dentro de ia-local/archivos). No se copian archivos ni se necesita abrir Tiza. Autoriza solo ejecutables de confianza. Un GGUF válido no garantiza que el modelo completo esté en buen estado.</small></p>
   <label>Recurso<select id="tizaMode"><option value="mindmap">Mapa mental</option><option value="flow">Diagrama de flujo</option><option value="activity">Actividad educativa</option><option value="lesson">Plan de clase</option></select></label>
   <label>Tema y grado (opcional)<textarea id="tizaTopic" maxlength="1500" rows="4" placeholder="Ej. Ciclo del agua, grado quinto, con ejemplos cotidianos"></textarea></label>
   <div class="btns"><button class="bt on" id="tizaGenerate">Generar borrador</button><button class="bt" id="tizaCancel" disabled>Cancelar generación</button></div>

@@ -48,6 +48,29 @@ const aiHandlers={
       return await localAI.discover(result.filePaths[0]);
     }finally{aiChoosing=false;}
   },
+  chooseFile:async(kind)=>{
+    if(!['engine','model'].includes(kind))throw Error('Tipo de archivo inválido');
+    if(aiChoosing||aiConfiguring)throw Error('Ya hay una selección de archivos en curso');
+    aiChoosing=true;
+    try{
+      const state=await localAI.status();if(state.busy)throw Error('Cancela la generación antes de elegir archivos');
+      const base=path.join(app.getPath('appData'),'Planeador Docente','ia-local');
+      const hint=kind==='model'?path.join(base,'archivos'):base;
+      const existing=kind==='model'?state.modelPath:state.enginePath;
+      const result=await dialog.showOpenDialog(win,{title:kind==='model'?'Selecciona el modelo GGUF':'Selecciona llama-server',properties:['openFile'],defaultPath:existing||(fs.existsSync(hint)?hint:app.getPath('documents')),filters:kind==='model'?[{name:'Modelo GGUF',extensions:['gguf']}]:process.platform==='win32'?[{name:'Ejecutable llama-server',extensions:['exe']}]:[{name:'Archivos',extensions:['*']}]});
+      if(result.canceled||!result.filePaths.length)return null;
+      return await localAI.chooseFile(kind,result.filePaths[0]);
+    }finally{aiChoosing=false;}
+  },
+  findExisting:async()=>{
+    if(aiChoosing||aiConfiguring)throw Error('Ya hay una búsqueda en curso');
+    aiChoosing=true;
+    try{
+      const hint=path.join(app.getPath('appData'),'Planeador Docente','ia-local');
+      if(!fs.existsSync(hint))throw Error('No se encontró la carpeta habitual. Selecciona el motor y el modelo manualmente.');
+      return await localAI.discover(hint);
+    }finally{aiChoosing=false;}
+  },
   configure:async(engineIndex,modelIndex)=>{
     if(aiChoosing||aiConfiguring)throw Error('Ya hay una selección de carpeta en curso');
     aiConfiguring=true;

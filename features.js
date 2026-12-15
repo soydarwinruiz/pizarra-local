@@ -1,0 +1,269 @@
+/* Biblioteca, preferencias y herramientas de aula. Sin servicios externos. */
+'use strict';
+let libraryRender = 0, libraryBusy = false, pdfJob = null, presMode = 'pan', presPoint = null;
+const checkpointTimes = new Map();
+const libraryQuery = () => PizarraCore.normalizeSearch($('#librarySearch').value.trim());
+async function renderBoardList() {
+  const seq = ++libraryRender, mode = $('#libraryFilter').value, query = libraryQuery();
+  try {
+    const all = await Store.all();
+    if (seq !== libraryRender) return;
+    const rows = all.filter(b => {
+      if (mode === 'trash') { if (!b.trashedAt) return false; }
+      else if (mode === 'archive') { if (b.trashedAt || !b.archivedAt) return false; }
+      else if (!PizarraCore.active(b) || (mode === 'favorites' && !b.favorite)) return false;
+      return !query || PizarraCore.normalizeSearch([b.name,b.folder,b.tags,(b.items || []).map(i => (i.text || '') + ' ' + (i.title || '')).join(' ')].join(' ')).includes(query);
+    }).sort((a,b) => (a.folder || '').localeCompare(b.folder || '') || (b.updated || 0) - (a.updated || 0));
+    let folder = null;
+    $('#boardList').innerHTML = rows.map(b => {
+      const folderLabel = b.folder || 'Sin carpeta';
+      const header = folderLabel !== folder ? '<div class="lib-folder">' + esc(folderLabel) + '</div>' : '';
+      folder = folderLabel;
+      const btn = (act, label, title) => '<button class="tb" data-bact="' + act + '" title="' + title + '" aria-label="' + title + '">' + label + '</button>';
+      const actions = mode === 'trash' ? btn('restore','↶','Restaurar') + btn('purge','✕','Eliminar definitivamente') :
+        mode === 'archive' ? btn('restore','↶','Desarchivar') + btn('trash','🗑','Enviar a papelera') :
+        btn('fav',b.favorite ? '★' : '☆','Favorito') + btn('meta','⋯','Nombre, carpeta y etiquetas') + btn('dup','⧉','Duplicar') + btn('archive','▣','Archivar') + btn('trash','🗑','Enviar a papelera');
+      return header + '<div class="brow ' + (S.board?.id === b.id ? 'cur' : '') + '" data-id="' + esc(b.id) + '"><div class="nm"><b>' + esc(b.name || 'Sin título') + '</b><small>' + (b.items || []).length + ' elementos · ' + new Date(b.updated || Date.now()).toLocaleDateString() + '</small></div>' + actions + '</div>';
+    }).join('') || '<small>No hay tableros en esta vista.</small>';
+  } catch (e) { $('#boardList').textContent = 'Error al leer la biblioteca: ' + e.message; }
+}
+async function switchAfterArchive(id) {
+  if (S.board?.id !== id) return;
+  clearTimeout(saveTimer); saveTimer = null; clearTimeout(viewSaveT);
+  S.board = null; S.items = []; S.assets = {}; S.sel.clear(); reindex();
+  const next = (await Store.all()).filter(PizarraCore.active).sort((a,b) => b.updated-a.updated)[0];
+  if (next) await openBoard(next.id); else await newBoard('Nuevo tablero');
+}
+$('#boardList').addEventListener('click', async e => {
+  const row = e.target.closest('.brow');
+  if (!row || libraryBusy) return;
+  libraryBusy = true;
+  try {
+    const id = row.dataset.id, action = e.target.closest('[data-bact]')?.dataset.bact;
+    let b = await Store.get(id); if (!b) return;
+    if (!action) {
+      if (!PizarraCore.active(b)) { toast('Restaura el tablero antes de abrirlo'); return; }
+      if (await openBoard(id)) $('#sidebar').classList.remove('open');
+      return;
+    }
+    if (action === 'meta') {
+      const name = await askText('Nombre del tablero', b.name); if (name === null) return;
+      const folder = await askText('Carpeta (vacío = sin carpeta)', b.folder || ''); if (folder === null) return;
+      const tags = await askText('Etiquetas separadas por comas', b.tags || ''); if (tags === null) return;
+      if (S.board?.id === id) { commitEdit(); if (!await saveNow()) return; b = S.board; }
+      else b = await Store.get(id);
+      Object.assign(b, {name: name.trim() || 'Sin título', folder: folder.trim(), tags: tags.trim()});
+      if (S.board?.id === id) { $('#boardName').value = b.name; document.title = b.name + ' · Pizarra Local'; await saveNow(); } else await Store.put(b);
+    } else if (action === 'fav') {
+      if (S.board?.id === id) { S.board.favorite = !S.board.favorite; await saveNow(); }
+      else { b.favorite = !b.favorite; await Store.put(b); }
+    } else if (action === 'dup') {
+      if (S.board?.id === id) { commitEdit(); if (!await saveNow()) return; b = S.board; }
+      const copy = clone(b); copy.id = uid(); copy.name += ' (copia)'; copy.updated = Date.now(); delete copy.trashedAt; delete copy.archivedAt;
+      await Store.put(copy); toast('Tablero duplicado');
+    } else if (action === 'archive' || action === 'trash') {
+      if (action === 'trash' && !confirm('¿Enviar «' + b.name + '» a la papelera? Puedes restaurarlo.')) return;
+      if (S.board?.id === id) { commitEdit(); if (!await saveNow()) return; b = clone(S.board); }
+      b[action === 'archive' ? 'archivedAt' : 'trashedAt'] = Date.now();
+      await Store.put(b); await switchAfterArchive(id);
+      toast(action === 'archive' ? 'Tablero archivado' : 'Tablero en la papelera');
+    } else if (action === 'restore') {
+      delete b.trashedAt; delete b.archivedAt; b.updated = Date.now(); await Store.put(b);
+      $('#libraryFilter').value = 'active'; toast('Tablero restaurado');
+    } else if (action === 'purge') {
+      if (!b.trashedAt || !confirm('Eliminar definitivamente «' + b.name + '» y sus versiones. ¿Continuar?')) return;
+      await Store.purge(id); toast('Eliminado definitivamente');
+    }
+  } catch (err) { toast('No se completó la operación: ' + err.message); }
+  finally { libraryBusy = false; renderBoardList(); }
+});
+$('#librarySearch').addEventListener('input', renderBoardList);
+$('#libraryFilter').addEventListener('change', renderBoardList);
+async function exportLibrary() {
+  commitEdit(); if (!await saveNow()) return;
+  try {
+    const boards = await Store.all(), versions = await Store.allVersions();
+    download(new Blob([JSON.stringify({app:'pizarra-local-library',version:1,boards,versions,exported:new Date().toISOString()})],{type:'application/json'}),'PizarraLocal-copia-' + new Date().toISOString().slice(0,10) + '.json');
+    toast('Copia de biblioteca preparada');
+  } catch(e) { toast('No se pudo preparar la copia: ' + e.message); }
+}
+async function importLibrary(file) {
+  try {
+    if (file.size > 150 * 1024 * 1024) throw Error('La copia supera 150 MB');
+    const d = JSON.parse(await file.text());
+    if (d.app !== 'pizarra-local-library' || d.version !== 1 || !Array.isArray(d.boards) || !Array.isArray(d.versions || [])) throw Error('Copia no válida');
+    if (d.boards.length > 1000 || (d.versions || []).length > 5000) throw Error('Copia demasiado grande');
+    const ids = new Map(), clean = b => {
+      validateBoardImport({name:b.name,items:b.items,assets:b.assets,version:1});
+      const out = {id:uid(),name:b.name || 'Sin título',items:b.items,assets:b.assets || {},view:null,created:Date.now(),updated:Date.now()};
+      for (const k of ['folder','tags','background']) if (typeof b[k] === 'string') out[k] = b[k].slice(0,500);
+      for (const k of ['archivedAt','trashedAt']) if (Number.isFinite(b[k]) && b[k]>0) out[k]=b[k];
+      out.favorite=!!b.favorite;
+      return out;
+    };
+    const boards = d.boards.map(b => { if (typeof b.id !== 'string' || ids.has(b.id)) throw Error('Identificador de tablero repetido o inválido'); const c = clean(b); c.name += ' (restaurado)'; ids.set(b.id,c.id); return c; });
+    const versions = (d.versions || []).map(v => {
+      if (!ids.has(v.boardId) || !v.board) throw Error('Versión sin tablero');
+      const board = clean(v.board); board.id = ids.get(v.boardId);
+      return {id:uid(),boardId:board.id,label:String(v.label || 'Versión').slice(0,200),created:Number.isFinite(v.created) ? v.created : Date.now(),board};
+    });
+    if (!confirm('Restaurar ' + boards.length + ' tableros como copias nuevas, sin sobrescribir los actuales?')) return;
+    await Store.putBundle(boards,versions);
+    toast('Biblioteca restaurada como copias'); renderBoardList();
+  } catch(e) { toast('No se pudo restaurar: ' + e.message); }
+}
+$('#backupAll').onclick = exportLibrary;
+$('#restoreAll').onclick = () => $('#fileLibrary').click();
+$('#fileLibrary').onchange = async e => { const f=e.target.files[0]; e.target.value=''; if(f) await importLibrary(f); };
+async function checkpoint(board, label, automatic=false) {
+  const version = {id:uid(),boardId:board.id,label:label || 'Punto de restauración',created:Date.now(),board:clone(board)};
+  await Store.addVersion(version);
+  checkpointTimes.set(board.id,Date.now());
+  if (!automatic) toast('Punto de restauración guardado');
+}
+function maybeCheckpoint(board) {
+  if (!Store.db) return;
+  const now=Date.now(), prev=checkpointTimes.get(board.id) || 0;
+  if (now-prev<15*60*1000) return;
+  checkpointTimes.set(board.id,now);
+  checkpoint(board,'Autoguardado',true).catch(e=>console.warn('No se guardó el punto de restauración',e));
+}
+async function showVersions() {
+  if (!S.board) return;
+  commitEdit(); if (!await saveNow()) return;
+  const id = S.board.id, list = (await Store.versions(id)).sort((a,b)=>b.created-a.created);
+  $('#modal').innerHTML = '<h2>Historial de versiones</h2><p>La restauración crea una copia nueva. Se conservan hasta 8 puntos automáticos y 20 manuales por tablero.</p><div class="btns"><button class="bt" id="makeVersion">Guardar punto ahora</button><button class="bt" id="closeVersions">Cerrar</button></div><hr>' +
+    (list.map(v=>'<div class="version-row"><span>'+esc(v.label)+' · '+esc(new Date(v.created).toLocaleString())+'</span><button class="bt" data-version="'+esc(v.id)+'">Restaurar copia</button></div>').join('') || '<p>Aún no hay puntos de restauración.</p>');
+  $('#modalBg').classList.add('open');
+  $('#closeVersions').onclick=closeModal;
+  $('#makeVersion').onclick=async()=>{closeModal();const label=await askText('Nombre del punto de restauración','Versión manual');if(label===null||S.board?.id!==id)return;try{commitEdit();if(await saveNow()){await checkpoint(S.board,label.trim()||'Versión manual');await showVersions();}}catch(e){toast('No se pudo guardar: '+e.message);}};
+  $('#modal').querySelectorAll('[data-version]').forEach(btn=>btn.onclick=async()=>{const v=list.find(x=>x.id===btn.dataset.version);if(!v)return;try{const copy=clone(v.board);copy.id=uid();copy.name+=' (versión restaurada)';copy.updated=Date.now();delete copy.trashedAt;delete copy.archivedAt;await Store.put(copy);closeModal();await openBoard(copy.id);renderBoardList();}catch(e){toast('No se pudo restaurar: '+e.message);}});
+}
+$('#versionsBtn').onclick=()=>showVersions().catch(e=>toast('Error: '+e.message));
+
+/* Capas: visibilidad individual, bloqueo, nombre y orden. */
+function renderLayers() {
+  if (!$('#layersPanel').classList.contains('open')) return;
+  const query=PizarraCore.normalizeSearch($('#layerSearch').value), items=[...S.items].reverse().filter(i=>PizarraCore.normalizeSearch([i.layerName,i.text,i.title,TYPE_NAMES[typeKey(i)]].join(' ')).includes(query));
+  $('#layerList').innerHTML=items.map(i=>'<div class="layer-row '+(S.sel.has(i.id)?'chosen':'')+'" data-layer="'+esc(i.id)+'"><button class="bt layer-name" data-la="select" title="Seleccionar">'+esc(i.layerName || i.title || (i.text || '').slice(0,40) || TYPE_NAMES[typeKey(i)] || i.type)+'</button><button class="bt" data-la="hide" title="Mostrar / ocultar">'+(i.hidden?'○':'◉')+'</button><button class="bt" data-la="lock" title="Bloquear / desbloquear">'+(i.locked?'🔒':'🔓')+'</button><button class="bt" data-la="rename" title="Nombrar">✎</button><button class="bt" data-la="up" title="Subir">↑</button><button class="bt" data-la="down" title="Bajar">↓</button></div>').join('')||'<small>Sin objetos.</small>';
+}
+$('#layersBtn').onclick=()=>{$('#layersPanel').classList.toggle('open');renderLayers();};
+$('#layersClose').onclick=()=>$('#layersPanel').classList.remove('open');
+$('#layerSearch').oninput=renderLayers;
+$('#layerList').onclick=async e=>{
+  const row=e.target.closest('[data-layer]'), btn=e.target.closest('[data-la]');if(!row||!btn)return;
+  commitEdit();const it=byId(row.dataset.layer);if(!it)return;
+  const act=btn.dataset.la;
+  if(act==='select'){if(it.hidden){toast('Muestra primero esta capa');return;}S.sel=new Set([it.id]);updatePanel();requestRender();renderLayers();return;}
+  if(act==='rename'){const n=await askText('Nombre de capa',it.layerName||'');if(n!==null&&byId(it.id)===it)mutate(()=>{it.layerName=n.trim();});}
+  else if(act==='hide')mutate(()=>{it.hidden=!it.hidden;if(it.hidden)S.sel.delete(it.id);});
+  else if(act==='lock')mutate(()=>{it.locked=!it.locked;});
+  else if(act==='up'||act==='down')mutate(()=>{const p=S.items.indexOf(it),q=p+(act==='up'?1:-1);if(q>=0&&q<S.items.length)[S.items[p],S.items[q]]=[S.items[q],S.items[p]];});
+  renderLayers();
+};
+
+/* Preferencias: dispositivos y teclas de herramientas. */
+const defaultKeys={select:'v',hand:'h',sticky:'n',text:'t',shape:'r',ellipse:'o',connector:'l',pen:'p',highlighter:'m',eraser:'e',frame:'f',emoji:'s',comment:'c',image:'i',grid:'g'};
+let userKeys={...defaultKeys}, inputMode='auto';
+try{
+  const cfg=JSON.parse(localStorage.getItem('pizarra-controls')||'{}');
+  if(['auto','mouse','touchpad'].includes(cfg.mode))inputMode=cfg.mode;
+  if(cfg.keys&&Object.keys(defaultKeys).every(k=>/^[a-z0-9]$/.test(cfg.keys[k]))&&new Set(Object.keys(defaultKeys).map(k=>cfg.keys[k])).size===Object.keys(defaultKeys).length)userKeys={...cfg.keys};
+}catch{}
+function updateShortcutLabels(){
+  for(const tool of TOOLS){if(typeof tool!=='object'||!userKeys[tool.id])continue;const b=document.querySelector('[data-tool="'+tool.id+'"]');if(!b)continue;const key=userKeys[tool.id].toUpperCase();b.title=tool.name+' ('+key+')';if(b.querySelector('.kbd'))b.querySelector('.kbd').textContent=key;}
+}
+function runToolShortcut(k,e){
+  const action=Object.keys(defaultKeys).find(a=>userKeys[a]===k);if(!action)return false;
+  e.preventDefault();
+  if(action==='image')$('#fileImg').click();
+  else if(action==='grid')toggleGrid();
+  else if(action==='shape'||action==='ellipse'){S.defaults.shape.shape=action==='ellipse'?'ellipse':'rect';setTool('shape');}
+  else setTool(action);
+  return true;
+}
+function showControls(){
+  $('#modal').innerHTML='<h2>Controles y navegación</h2><label>Dispositivo <select id="inputMode"><option value="auto">Automático (comportamiento clásico)</option><option value="mouse">Mouse: rueda para zoom</option><option value="touchpad">Touchpad: dos dedos para desplazar, Ctrl/pinza para zoom</option></select></label><h3>Atajos de herramientas (una letra o número)</h3><div class="shortcut-grid">'+Object.keys(defaultKeys).map(k=>'<label>'+esc(TYPE_NAMES[k]||({select:'Selección',hand:'Mano',ellipse:'Elipse',image:'Imagen/PDF',grid:'Cuadrícula'}[k]||k))+'<input maxlength="1" data-key="'+k+'" value="'+esc(userKeys[k])+'"></label>').join('')+'</div><div class="btns"><button class="bt on" id="controlsSave">Guardar</button><button class="bt" id="controlsReset">Restablecer</button><button class="bt" id="controlsClose">Cancelar</button></div>';
+  $('#inputMode').value=inputMode;$('#modalBg').classList.add('open');
+  $('#controlsClose').onclick=closeModal;
+  $('#controlsReset').onclick=()=>{$('#inputMode').value='auto';$('#modal').querySelectorAll('[data-key]').forEach(i=>i.value=defaultKeys[i.dataset.key]);};
+  $('#controlsSave').onclick=()=>{const keys={};for(const el of $('#modal').querySelectorAll('[data-key]'))keys[el.dataset.key]=el.value.toLowerCase();const vals=Object.values(keys);if(vals.some(k=>!/^[a-z0-9]$/.test(k))||new Set(vals).size!==vals.length){toast('Utiliza teclas únicas de una letra o número');return;}const mode=$('#inputMode').value;try{localStorage.setItem('pizarra-controls',JSON.stringify({mode,keys}));inputMode=mode;userKeys=keys;updateShortcutLabels();closeModal();toast('Controles guardados');}catch(e){toast('No se guardaron los controles: '+e.message);}};
+}
+$('#settingsBtn').onclick=showControls;
+updateShortcutLabels();
+
+/* Fondo del tablero, independiente de los objetos. */
+const boardBackgrounds=['dots','grid','ruled','music','plain'];
+function drawBoardGrid(W,H,vx,vy,z){
+  if(!S.grid)return;
+  const style=boardBackgrounds.includes(S.board?.background)?S.board.background:'dots';
+  if(style==='plain')return;
+  let g=GRID;while(g*z<14)g*=5;
+  const x0=((vx% (g*z))+(g*z))%(g*z),y0=((vy%(g*z))+(g*z))%(g*z),step=g*z;
+  ctx.save();ctx.fillStyle=ctx.strokeStyle=S.dark?'rgba(255,255,255,.14)':'rgba(0,0,0,.16)';ctx.lineWidth=1;ctx.beginPath();
+  if(style==='dots'){for(let x=x0;x<=W;x+=step)for(let y=y0;y<=H;y+=step)ctx.rect(x-.6,y-.6,1.2,1.2);ctx.fill();}
+  else if(style==='music'){const space=step*.65,period=space*8,base=((vy%period)+period)%period;for(let y=base-period;y<H;y+=period)for(let i=0;i<5;i++){ctx.moveTo(0,y+i*space);ctx.lineTo(W,y+i*space);}ctx.stroke();}
+  else{for(let y=y0;y<=H;y+=step){ctx.moveTo(0,y);ctx.lineTo(W,y);}if(style==='grid')for(let x=x0;x<=W;x+=step){ctx.moveTo(x,0);ctx.lineTo(x,H);}ctx.stroke();}
+  ctx.restore();
+}
+$('#backgroundSelect').onchange=()=>{if(!S.board)return;S.board.background=$('#backgroundSelect').value;S.grid=true;$('#gridBtn').classList.add('active');savePrefs();scheduleSave();requestRender();};
+
+/* Recursos editables: se crean con los objetos de la pizarra. */
+function insertClassroom(kind){
+  if(!S.board)return;
+  const items=[], center=viewCenter();
+  const shape=(x,y,w,h,text='',fill='#fff',s='rect',stroke='#374151')=>{const i=mk('shape',{x,y,w,h,shape:s,text,fill,stroke,strokeWidth:2,fontSize:18});items.push(i);return i;};
+  const text=(x,y,t,w=180,size=16)=>{const i=mk('text',{x,y,w,text:t,fontSize:size,color:'#263244',align:'center'});items.push(i);return i;};
+  const line=(x,y,X,Y,arrow=false,stroke='#64748b')=>items.push(mk('connector',{from:{x,y},to:{x:X,y:Y},style:'straight',startArrow:false,endArrow:arrow,stroke,strokeWidth:2}));
+  if(kind==='table'){
+    const rows=Number($('#tableRows').value),cols=Number($('#tableCols').value);
+    if(!Number.isInteger(rows)||!Number.isInteger(cols)||rows<1||rows>15||cols<1||cols>12){toast('Máximo 15 filas y 12 columnas');return;}
+    for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)shape(c*145,r*66,145,66,r===0?'Encabezado '+(c+1):'',r===0?'#dce8ff':'#fff');
+  }else if(kind==='cartesian'){
+    shape(0,0,420,420,'','#fff','rect','#94a3b8');
+    for(let x=10;x<=410;x+=40)line(x,10,x,410,false,'#dbe4ee');
+    for(let y=10;y<=410;y+=40)line(10,y,410,y,false,'#dbe4ee');
+    line(10,210,415,210,true,'#1e293b');line(210,410,210,5,true,'#1e293b');
+    for(let n=-4;n<=4;n++){if(n!==0){text(195+n*40,215,String(n),30,11);text(170,199-n*40,String(n),35,11);}}
+    text(390,218,'x',24,14);text(215,0,'y',24,14);text(0,-42,'Plano cartesiano',420,22);
+  }else if(kind==='ruler'){
+    shape(0,0,520,85,'','#fff4ca');
+    for(let j=0;j<=50;j++){const x=10+j*10;line(x,6,x,j%5===0?39:22,false,'#475569');if(j%5===0)text(x-14,42,String(j/5),28,12);}
+    text(0,-38,'Regla de unidades del tablero (no escala física)',520,18);
+  }else if(kind==='protractor'){
+    const cx=210,cy=220,r=190;
+    for(let deg=0;deg<180;deg+=3){const a=Math.PI*deg/180,b=Math.PI*(deg+3)/180;line(cx+r*Math.cos(a),cy-r*Math.sin(a),cx+r*Math.cos(b),cy-r*Math.sin(b));}
+    line(20,220,400,220,false,'#1e293b');
+    for(let deg=0;deg<=180;deg+=10){const a=Math.PI*deg/180;line(cx+r*Math.cos(a),cy-r*Math.sin(a),cx+(r-14)*Math.cos(a),cy-(r-14)*Math.sin(a));if(deg%30===0)text(cx+(r-35)*Math.cos(a)-17,cy-(r-35)*Math.sin(a)-9,String(deg)+'°',34,11);}
+    shape(cx-4,cy-4,8,8,'','#263244','ellipse');text(0,-10,'Transportador (modelo editable)',420,18);
+  }else if(kind==='fractions'){
+    for(let r=0;r<4;r++){const n=r+2;for(let c=0;c<n;c++)shape(c*360/n,r*64,360/n,53,'1/'+n,c%2===0?'#dce8ff':'#fff6cc');}
+    text(0,-40,'Fracciones equivalentes',360,22);
+  }else if(kind==='lesson'){
+    const f=mk('frame',{x:0,y:0,w:1000,h:640,title:'Clase · Tema',fill:'#fff'});items.push(f);
+    text(50,45,'Objetivo de aprendizaje',900,32);
+    shape(50,115,275,450,'Inicio','#dce8ff');shape(360,115,275,450,'Desarrollo','#fff4c4');shape(670,115,275,450,'Cierre y evaluación','#d9f0d6');
+  }else if(kind==='science'){
+    shape(0,0,240,85,'Pregunta','#dce8ff','round');shape(0,145,240,85,'Hipótesis','#fff4ca','round');shape(0,290,240,85,'Experimento','#d9f0d6','round');shape(0,435,240,85,'Conclusión','#e8ddff','round');
+    for(let i=0;i<3;i++)line(120,i*145+85,120,(i+1)*145,true);
+  }else return;
+  const b=unionBounds(items.map(bounds)); const dx=center.x-b.x-b.w/2,dy=center.y-b.y-b.h/2;
+  mutate(()=>{const copies=cloneItems(items,dx,dy);addItems(copies);S.sel=new Set(copies.map(i=>i.id));});setTool('select');zoomToSelection();closeMenus();
+}
+$('#teachBtn').onclick=e=>openMenu('#teachMenu',e.currentTarget);
+$('#teachMenu').onclick=e=>{const b=e.target.closest('[data-lesson]');if(b)insertClassroom(b.dataset.lesson);};
+
+/* Puntero láser y foco visual durante la exposición. La tinta queda en el tablero. */
+function setPresentationMode(mode){
+  presMode=mode;presPoint=null;
+  for(const b of $('#presUI').querySelectorAll('[data-pres]'))b.classList.toggle('active',b.dataset.pres===mode);
+  canvas.style.cursor=mode==='ink'?'crosshair':mode==='pan'?'grab':'none';requestRender();
+}
+$('#presUI').addEventListener('click',e=>{const b=e.target.closest('[data-pres]');if(b&&S.presenting)setPresentationMode(b.dataset.pres);});
+function drawPresentationOverlay(){
+  if(!S.presenting||!presPoint||!['laser','spotlight'].includes(presMode))return;
+  ctx.save();ctx.setTransform(dpr,0,0,dpr,0,0);
+  if(presMode==='laser'){ctx.fillStyle='#f43f5e';ctx.shadowColor='#f43f5e';ctx.shadowBlur=10;ctx.beginPath();ctx.arc(presPoint.x,presPoint.y,5,0,Math.PI*2);ctx.fill();}
+  else{ctx.fillStyle='rgba(0,0,0,.62)';ctx.beginPath();ctx.rect(0,0,innerWidth,innerHeight);ctx.arc(presPoint.x,presPoint.y,Math.min(150,innerWidth/5),0,Math.PI*2);ctx.fill('evenodd');}
+  ctx.restore();
+}

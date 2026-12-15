@@ -24,7 +24,7 @@ async function verify(width,dark){
   if(width===420)assert.ok(result.scroll);
 }
 app.whenReady().then(async()=>{
-  win=new BrowserWindow({show:false,width:1440,height:820,webPreferences:{contextIsolation:true,nodeIntegration:false,sandbox:true}});
+  win=new BrowserWindow({show:false,width:1440,height:820,webPreferences:{contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
   await win.loadFile(path.join(__dirname,'..','index.html'));
   await verify(1440,false);await verify(1120,false);await verify(900,true);await verify(420,true);
   const timer=await win.webContents.executeJavaScript('(()=>{timerStart(1);const running=!!document.querySelector("#timerBtn svg")&&document.querySelector("#timerValue").textContent.length>0;timerReset();return {running,reset:!!document.querySelector("#timerBtn svg")&&!document.querySelector("#timerValue").textContent};})()');

@@ -50,7 +50,7 @@ $('#boardList').addEventListener('click', async e => {
       const name = await askText('Nombre del tablero', b.name); if (name === null) return;
       const folder = await askText('Carpeta (vacío = sin carpeta)', b.folder || ''); if (folder === null) return;
       const tags = await askText('Etiquetas separadas por comas', b.tags || ''); if (tags === null) return;
-      if (S.board?.id === id) { commitEdit(); if (!await saveNow()) return; b = S.board; }
+      if (S.board?.id === id) { if (!await prepareClose()) return; b = S.board; }
       else b = await Store.get(id);
       Object.assign(b, {name: name.trim() || 'Sin título', folder: folder.trim(), tags: tags.trim()});
       if (S.board?.id === id) { $('#boardName').value = b.name; document.title = b.name + ' · Pizarra Local'; await saveNow(); } else await Store.put(b);
@@ -58,12 +58,12 @@ $('#boardList').addEventListener('click', async e => {
       if (S.board?.id === id) { S.board.favorite = !S.board.favorite; await saveNow(); }
       else { b.favorite = !b.favorite; await Store.put(b); }
     } else if (action === 'dup') {
-      if (S.board?.id === id) { commitEdit(); if (!await saveNow()) return; b = S.board; }
+      if (S.board?.id === id) { if (!await prepareClose()) return; b = S.board; }
       const copy = clone(b); copy.id = uid(); copy.name += ' (copia)'; copy.updated = Date.now(); delete copy.trashedAt; delete copy.archivedAt;
       await Store.put(copy); toast('Tablero duplicado');
     } else if (action === 'archive' || action === 'trash') {
       if (action === 'trash' && !confirm('¿Enviar «' + b.name + '» a la papelera? Puedes restaurarlo.')) return;
-      if (S.board?.id === id) { commitEdit(); if (!await saveNow()) return; b = clone(S.board); }
+      if (S.board?.id === id) { if (!await prepareClose()) return; b = clone(S.board); }
       b[action === 'archive' ? 'archivedAt' : 'trashedAt'] = Date.now();
       await Store.put(b); await switchAfterArchive(id);
       toast(action === 'archive' ? 'Tablero archivado' : 'Tablero en la papelera');
@@ -80,7 +80,7 @@ $('#boardList').addEventListener('click', async e => {
 $('#librarySearch').addEventListener('input', renderBoardList);
 $('#libraryFilter').addEventListener('change', renderBoardList);
 async function exportLibrary() {
-  commitEdit(); if (!await saveNow()) return;
+  if (!await prepareClose()) return;
   try {
     const boards = await Store.all(), versions = await Store.allVersions();
     download(new Blob([JSON.stringify({app:'pizarra-local-library',version:1,boards,versions,exported:new Date().toISOString()})],{type:'application/json'}),'PizarraLocal-copia-' + new Date().toISOString().slice(0,10) + '.json');
@@ -130,13 +130,13 @@ function maybeCheckpoint(board) {
 }
 async function showVersions() {
   if (!S.board) return;
-  commitEdit(); if (!await saveNow()) return;
+  if (!await prepareClose()) return;
   const id = S.board.id, list = (await Store.versions(id)).sort((a,b)=>b.created-a.created);
   $('#modal').innerHTML = '<h2>Historial de versiones</h2><p>La restauración crea una copia nueva. Se conservan hasta 8 puntos automáticos y 20 manuales por tablero.</p><div class="btns"><button class="bt" id="makeVersion">Guardar punto ahora</button><button class="bt" id="closeVersions">Cerrar</button></div><hr>' +
     (list.map(v=>'<div class="version-row"><span>'+esc(v.label)+' · '+esc(new Date(v.created).toLocaleString())+'</span><button class="bt" data-version="'+esc(v.id)+'">Restaurar copia</button></div>').join('') || '<p>Aún no hay puntos de restauración.</p>');
   $('#modalBg').classList.add('open');
   $('#closeVersions').onclick=closeModal;
-  $('#makeVersion').onclick=async()=>{closeModal();const label=await askText('Nombre del punto de restauración','Versión manual');if(label===null||S.board?.id!==id)return;try{commitEdit();if(await saveNow()){await checkpoint(S.board,label.trim()||'Versión manual');await showVersions();}}catch(e){toast('No se pudo guardar: '+e.message);}};
+  $('#makeVersion').onclick=async()=>{closeModal();const label=await askText('Nombre del punto de restauración','Versión manual');if(label===null||S.board?.id!==id)return;try{if(await prepareClose()){await checkpoint(S.board,label.trim()||'Versión manual');await showVersions();}}catch(e){toast('No se pudo guardar: '+e.message);}};
   $('#modal').querySelectorAll('[data-version]').forEach(btn=>btn.onclick=async()=>{const v=list.find(x=>x.id===btn.dataset.version);if(!v)return;try{const copy=clone(v.board);copy.id=uid();copy.name+=' (versión restaurada)';copy.updated=Date.now();delete copy.trashedAt;delete copy.archivedAt;await Store.put(copy);closeModal();await openBoard(copy.id);renderBoardList();}catch(e){toast('No se pudo restaurar: '+e.message);}});
 }
 $('#versionsBtn').onclick=()=>showVersions().catch(e=>toast('Error: '+e.message));

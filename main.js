@@ -9,7 +9,7 @@ function run(js) {
 }
 // Los atajos de edición los gestiona la propia página (registerAccelerator: false);
 // el menú solo los muestra. Si el foco está en un campo de texto se usa la acción nativa; si no, la de la pizarra.
-const typing = "(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))";
+const typing = "(document.activeElement && (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || document.activeElement.isContentEditable))";
 
 function createWindow() {
   win = new BrowserWindow({
@@ -21,15 +21,31 @@ function createWindow() {
     icon: path.join(__dirname, 'icon.png'),
     backgroundColor: '#f2f2f2',
     show: false,
-    webPreferences: {contextIsolation: true, nodeIntegration: false, spellcheck: false}
+    webPreferences: {contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false}
   });
   win.once('ready-to-show', () => win.show());
   win.loadFile(path.join(__dirname, 'index.html'));
+  let closing=false,allowClose=false;
+  win.on('close', async e=>{
+    if(allowClose)return;
+    e.preventDefault();if(closing)return;closing=true;
+    try{
+      const ok=await win.webContents.executeJavaScript('typeof prepareClose === "function" && prepareClose()');
+      if(!ok){
+        const answer=await dialog.showMessageBox(win,{type:'warning',buttons:['Volver a la pizarra','Salir sin confirmar el guardado'],defaultId:0,cancelId:0,message:'No se pudo confirmar el guardado. Puedes volver a intentar o exportar una copia.'});
+        if(answer.response!==1)return;
+      }
+      allowClose=true;win.close();
+    }catch(err){
+      if(!win.isDestroyed())dialog.showMessageBox(win,{type:'error',message:'No se pudo confirmar el guardado.',detail:String(err.message||err)});
+    }finally{closing=false;}
+  });
 
   // Enlaces externos en el navegador del sistema; ventanas en blanco (imprimir/PDF) dentro de la app.
   win.webContents.setWindowOpenHandler(({url}) => {
     if (/^https?:|^mailto:/i.test(url)) { shell.openExternal(url); return {action: 'deny'}; }
-    return {action: 'allow', overrideBrowserWindowOptions: {width: 1000, height: 800, autoHideMenuBar: true}};
+    if (url !== 'about:blank') return {action: 'deny'};
+    return {action: 'allow', overrideBrowserWindowOptions: {width: 1000, height: 800, autoHideMenuBar: true, webPreferences:{nodeIntegration:false, contextIsolation:true, sandbox:true}}};
   });
   // Nunca navegar fuera de la pizarra (p. ej. al soltar un archivo fuera del lienzo).
   win.webContents.on('will-navigate', (e, url) => {
@@ -53,6 +69,8 @@ const template = [
       {type: 'separator'},
       {label: 'Importar tablero (.json)…', click: () => run("document.getElementById('fileJson').click()")},
       {label: 'Guardar copia (.json)…', click: () => run('exportJSON()')},
+      {label: 'Copia completa de biblioteca…', click: () => run('exportLibrary()')},
+      {label: 'Historial de versiones', click: () => run('showVersions()')},
       {type: 'separator'},
       {label: 'Exportar como PNG…', click: () => run('exportPNG(false)')},
       {label: 'Exportar selección como PNG…', click: () => run('exportPNG(true)')},

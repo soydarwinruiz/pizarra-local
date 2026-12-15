@@ -375,7 +375,10 @@ const Store = {
       r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);r.onblocked=()=>rej(Error('Cierra otras ventanas de Pizarra Local para actualizar el almacenamiento'));
     });
     this.db.onversionchange=()=>{this.db.close();toast('Vuelve a abrir Pizarra Local');};
-    const legacy=JSON.parse(localStorage.getItem('pizarra-boards')||'[]');for(const b of legacy)if(!await this.get(b.id))await this.put(b);
+    if(!localStorage.getItem('pizarra-migrated-v2')){
+      const legacy=JSON.parse(localStorage.getItem('pizarra-boards')||'[]');for(const b of legacy)if(!await this.get(b.id))await this.put(b);
+      localStorage.setItem('pizarra-migrated-v2','1');
+    }
   },
   _st(m,name='boards'){return this.db.transaction(name,m).objectStore(name);},
   _req(r){return new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});},
@@ -1663,6 +1666,7 @@ function setTool(t) {
 }
 function updateCursor() {
   const t = S.tool;
+  if(S.presenting){canvas.style.cursor=presMode==='ink'?'crosshair':presMode==='pan'?'grab':'none';return;}
   if (S.painter && t === 'select' && !spaceDown) { canvas.style.cursor = 'copy'; return; }
   canvas.style.cursor = spaceDown || t === 'hand' ? (drag && drag.mode === 'pan' ? 'grabbing' : 'grab') : t === 'select' ? 'default' : t === 'text' ? 'text' : t === 'eraser' ? 'cell' : 'crosshair';
 }
@@ -1673,7 +1677,7 @@ const pointers = new Map();
 const screenPt = e => ({x: e.clientX, y: e.clientY});
 
 canvas.addEventListener('pointerdown', e => {
-  if(!S.board||switchingBoard)return;
+  if(!S.board||switchingBoard||libraryBusy)return;
   canvas.setPointerCapture(e.pointerId); closeMenus(); closeCommentPop();
   if (S.editingId) commitEdit();
   const p = screenPt(e), w = toWorld(p.x, p.y);
@@ -2226,6 +2230,7 @@ function doAction(a) {
 
 /* ---------------- Teclado ---------------- */
 window.addEventListener('keydown', e => {
+  if((switchingBoard||libraryBusy)&&!isTyping(e.target)&&e.key!=='Escape')return;
   if (isTyping(e.target)) { if (e.key === 'Escape' && e.target.id === 'searchInput') closeSearch(); return; }
   if(e.key==='Tab' && e.target!==document.body && e.target!==canvas)return;
   if(e.key==='Enter' && e.target?.tagName==='BUTTON')return;
@@ -2460,6 +2465,7 @@ function validateBoardImport(data) {
       || (data.version !== undefined && data.version !== 1)) {
     throw new Error('formato de tablero no válido');
   }
+  if(data.items.length>50000)throw new Error('demasiados elementos');
   const assets = data.assets ?? {};
   if (!record(assets) || !Object.values(assets).every(isImageData)) {
     throw new Error('recursos de imagen no válidos');
@@ -2468,7 +2474,7 @@ function validateBoardImport(data) {
   const types = new Set(['sticky', 'shape', 'text', 'pen', 'connector', 'frame', 'emoji', 'image', 'comment']);
   const ids = new Set();
   for (const [index, item] of data.items.entries()) {
-    const valid = record(item) && types.has(item.type) && id(item.id) && !ids.has(item.id)
+    const valid = record(item) && (item.hidden===undefined||typeof item.hidden==='boolean') && (item.layerName===undefined||typeof item.layerName==='string') && types.has(item.type) && id(item.id) && !ids.has(item.id)
       && optionalStrings(item, ['text', 'title', 'char', 'font', 'link', 'fill', 'stroke', 'color', 'shape', 'align', 'valign', 'style', 'author'])
       && ['rot', 'opacity', 'strokeWidth'].every(key => item[key] === undefined || number(item[key]))
       && (item.fontSize === undefined || item.fontSize === 'auto' || (number(item.fontSize) && item.fontSize > 0))

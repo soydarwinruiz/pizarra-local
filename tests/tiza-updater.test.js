@@ -75,3 +75,38 @@ test('actualizador reconoce Trazo y conserva compatibilidad con Pizarra Local',(
   p.assets.unshift(pa);assert.equal(pickRelease([p],'1.7.0',true).name,pa.name);
   assert.equal(pickRelease([release('1.8.0')],'1.7.0',false).name,'Pizarra.Local.Setup.1.8.0.exe');
 });
+
+test('descarga oficial acepta respuesta sin URL y redirección CDN comprobada',async t=>{
+  const {createUpdater}=require('../updater.js'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'trazo-update-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const data=Buffer.from('binario validado'),rel=release('1.9.0'),a=rel.assets[0];a.id=123;a.size=data.length;a.digest='sha256:'+crypto.createHash('sha256').update(data).digest('hex');
+  const cdn='https://release-assets.githubusercontent.com/abc?signature=opaque';
+  const calls=[];
+  const fetchImpl=async(url,options)=>{
+    calls.push(url);
+    if(url.includes('releases?'))return new Response(JSON.stringify([rel]));
+    assert.equal(options.redirect,'manual');
+    if(url===a.browser_download_url)return new Response('',{status:403});
+    if(url.endsWith('/releases/assets/123'))return new Response(null,{status:302,headers:{Location:cdn}});
+    assert.equal(url,cdn);return new Response(data,{headers:{'Content-Type':'application/octet-stream'}});
+  };
+  const updater=createUpdater({current:'1.8.0',portable:false,supported:true,cacheDir:dir,fetchImpl});
+  assert.equal((await updater.check()).phase,'available');
+  assert.equal((await updater.download()).phase,'ready');
+  assert.deepEqual(fs.readFileSync((await updater.verified()).file),data);
+  assert.equal(calls.length,4);
+});
+test('rechaza redirecciones fuera de GitHub y permite recuperar archivo local verificado',async t=>{
+  const {createUpdater}=require('../updater.js'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'trazo-update-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const data=Buffer.from('descarga de navegador'),rel=release('1.9.0'),a=rel.assets[0];a.size=data.length;a.digest='sha256:'+crypto.createHash('sha256').update(data).digest('hex');
+  const file=path.join(dir,'download.exe');fs.writeFileSync(file,data);
+  let calls=0;
+  const fetchImpl=async url=>{
+    calls++;if(url.includes('releases?'))return new Response(JSON.stringify([rel]));
+    assert.equal(url,a.browser_download_url);return new Response(null,{status:302,headers:{Location:'https://example.com/malware.exe'}});
+  };
+  const updater=createUpdater({current:'1.8.0',portable:false,supported:true,cacheDir:dir,fetchImpl});
+  await updater.check();const failed=await updater.download();assert.equal(failed.phase,'error');assert.equal(failed.canRecover,true);assert.equal(calls,2);assert.equal(updater.downloadUrl(),a.browser_download_url);
+  assert.equal((await updater.importLocal(file)).phase,'ready');assert.deepEqual(fs.readFileSync((await updater.verified()).file),data);
+});

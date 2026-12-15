@@ -8,3 +8,24 @@ contextBridge.exposeInMainWorld('PizarraLAN',{
   publish:(id,data,title)=>ipcRenderer.invoke('pizarra-lan:publish',id,data,title),
   resolveNote:(id,noteId)=>ipcRenderer.invoke('pizarra-lan:resolve',id,noteId)
 });
+
+contextBridge.exposeInMainWorld('PizarraAI',{
+  status:()=>ipcRenderer.invoke('pizarra-ai:status'),
+  generate:(mode,topic)=>ipcRenderer.invoke('pizarra-ai:generate',mode,topic),
+  cancel:()=>ipcRenderer.invoke('pizarra-ai:cancel')
+});
+contextBridge.exposeInMainWorld('PizarraUpdates',{
+  info:()=>ipcRenderer.invoke('pizarra-update:info'),
+  check:()=>ipcRenderer.invoke('pizarra-update:check'),
+  download:()=>ipcRenderer.invoke('pizarra-update:download'),
+  cancel:()=>ipcRenderer.invoke('pizarra-update:cancel'),
+  install:()=>ipcRenderer.invoke('pizarra-update:install'),
+  savePortable:()=>ipcRenderer.invoke('pizarra-update:savePortable'),
+  page:()=>ipcRenderer.invoke('pizarra-update:page'),
+  onState:fn=>{
+    if(typeof fn!=='function')return;
+    const handler=(_e,state)=>fn(state);
+    ipcRenderer.on('pizarra-update:state',handler);
+    return ()=>ipcRenderer.removeListener('pizarra-update:state',handler);
+  }
+});

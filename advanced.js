@@ -81,7 +81,7 @@ async function lanTick(epoch){
   if(epoch===lanEpoch&&lanSession)lanTimer=setTimeout(()=>lanTick(epoch),3000);
 }
 async function startLanSharing(){
-  if(!lanApi||lanSession||lanStarting||!S.board)return;
+  if(!lanApi||lanSession||lanStarting||!S.board||switchingBoard||libraryBusy)return;
   if(!confirm('¿Compartir todo el contenido visible de este tablero en la red local? La conexión HTTP no está cifrada. No compartas datos privados o sensibles.'))return;
   const owner=S.board,address=$('#lanInterface').value,notes=$('#lanAllowNotes').checked,epoch=++lanEpoch;
   lanStarting=true;renderLanState();lanMessage('Iniciando sala…');
@@ -115,7 +115,7 @@ $('#lanCopy').onclick=async()=>{
 };
 $('#lanNotes').onclick=async e=>{
   const button=e.target.closest('[data-lan-note]'),session=lanSession,owner=lanOwner;
-  if(!button||!session||owner!==S.board||lanResolving)return;
+  if(!button||!session||owner!==S.board||lanResolving||switchingBoard||libraryBusy)return;
   const note=session.notes.find(n=>n.id===button.dataset.lanNote);if(!note)return;
   lanResolving=true;button.disabled=true;
   try{

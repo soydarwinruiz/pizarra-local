@@ -1,3 +1,12 @@
+# Trazo 1.11.0 · Dimensiones y documentos portables
+
+- Pulsa el icono de dimensiones (rectángulo con marcas de regla), o Ver → Dimensiones del espacio de trabajo. Elige lienzo infinito, tamaño personalizado, A3/A4/A5, carta/legal, 16:9, 4:3 o cuadrado. Cambia unidad (px, mm, cm, pulgadas), orientación y posición. Vista previa y ajuste al contenido. Las dimensiones se guardan por tablero y se conservan en copias JSON y biblioteca.
+- Los elementos exteriores siguen visibles/editables: no se mueven ni eliminan al cambiar el formato. El límite aparece en la mesa y minimapa; las exportaciones completas PNG/SVG/PDF se recortan a la hoja. PNG tiene el tamaño exacto en píxeles; las medidas físicas se convierten a píxeles lógicos a 96 ppp y se redondean. Exportar selección y PDF por marcos conserva sus propias dimensiones.
+- Exportar → Exportar PDF estático crea un archivo PDF local directamente, con fondo blanco (o el fondo del marco), imágenes de alta calidad y una página por hoja; PDF por marco crea un documento multipágina. No depende del diálogo de impresión, no contiene interacciones ni texto seleccionable; el SVG conserva vectores y la copia JSON conserva edición. La impresión sigue disponible por separado. Límite: 100 páginas por PDF y 200 MB; para lienzos infinitos extremadamente grandes se reduce el tamaño físico de salida para mantener compatibilidad.
+- Se mantienen la identidad monocroma, el núcleo IA, las actualizaciones y los datos de versiones anteriores.
+
+---
+
 # Trazo 1.10.1 · Interfaz monocroma
 
 - Barra superior reorganizada en cinco grupos: edición, navegación/organización, aula/presentación, IA/intercambio y aplicación.

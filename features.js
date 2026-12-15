@@ -100,6 +100,7 @@ async function importLibrary(file) {
       const out = {id:uid(),name:b.name || 'Sin título',items:b.items,assets:b.assets || {},view:null,created:Date.now(),updated:Date.now()};
       for (const k of ['folder','tags','background']) if (typeof b[k] === 'string') out[k] = b[k].slice(0,500);
       for (const k of ['archivedAt','trashedAt']) if (Number.isFinite(b[k]) && b[k]>0) out[k]=b[k];
+      out.workspace=PizarraCore.normalizeWorkspace(b.workspace);
       out.favorite=!!b.favorite;
       return out;
     };
@@ -436,3 +437,108 @@ contextMenu.addEventListener('keydown',e=>{
 });
 window.addEventListener('resize',()=>closeContextMenu());
 window.addEventListener('blur',()=>closeContextMenu());
+
+
+/* Espacio de trabajo: una mesa delimitada, no un objeto del tablero. */
+function workspaceRect(){
+  try{return PizarraCore.normalizeWorkspace(S.board?.workspace);}catch{return null;}
+}
+function updateWorkspaceButton(){
+  const b=$('#workspaceBtn'),page=workspaceRect();
+  b.classList.toggle('active',!!page);
+  b.setAttribute('aria-pressed',String(!!page));
+  b.title=page?'Espacio de trabajo · '+page.w+' × '+page.h+' px':'Dimensiones del espacio de trabajo · Infinito';
+  b.setAttribute('aria-label',b.title);
+}
+function drawWorkspaceBase(page,W,H,vx,vy,z){
+  const x=vx+page.x*z,y=vy+page.y*z,w=page.w*z,h=page.h*z;
+  ctx.save();ctx.fillStyle=S.dark?'#10151f':'#dce2ea';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle=S.dark?'#1b1b1f':'#fff';ctx.fillRect(x,y,w,h);
+  ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();drawBoardGrid(W,H,vx,vy,z);ctx.restore();
+}
+function drawWorkspaceEdge(page,W,H,vx,vy,z){
+  const x=vx+page.x*z,y=vy+page.y*z,w=page.w*z,h=page.h*z;
+  ctx.save();ctx.setTransform(dpr,0,0,dpr,0,0);ctx.strokeStyle=S.dark?'#a8b4cf':'#64748b';ctx.lineWidth=1;ctx.strokeRect(x,y,w,h);
+  if(x<W&&x+w>0&&y>30&&y<H+20){ctx.fillStyle=S.dark?'#bdc9e3':'#475569';ctx.font='12px system-ui';ctx.textBaseline='bottom';ctx.fillText(page.w+' × '+page.h+' px',Math.max(4,x),y-5);}
+  ctx.restore();
+}
+function workspacePrintCSS(page){
+  return '@page{size:'+page.w+'px '+page.h+'px;margin:0}html,body{margin:0;padding:0}section{width:'+page.w+'px;height:'+page.h+'px;break-after:page}section:last-child{break-after:auto}img{display:block;width:100%;height:100%;object-fit:contain}';
+}
+function fitWorkspace(){const p=workspaceRect();if(p)animateView(viewFor(p,95,2));else zoomToFit();}
+const WORKSPACE_PRESETS={a3:[297,420,'mm'],a4:[210,297,'mm'],a5:[148,210,'mm'],letter:[8.5,11,'in'],legal:[8.5,14,'in'],wide:[1920,1080,'px'],classic:[1600,1200,'px'],square:[1080,1080,'px']};
+function showWorkspaceSettings(){
+  if(!S.board||S.presenting||switchingBoard||libraryBusy)return;
+  closeMenus();commitEdit();const owner=S.board,previous=workspaceRect();
+  $('#modal').innerHTML='<div class="workspace-dialog"><h2>Dimensiones del espacio de trabajo</h2><label>Modo<select id="wsMode"><option value="infinite">Lienzo infinito</option><option value="fixed">Espacio con dimensiones</option></select></label><div id="wsFixed"><label>Formato<select id="wsPreset"><option value="custom">Personalizado</option><option value="a3">A3</option><option value="a4">A4</option><option value="a5">A5</option><option value="letter">Carta</option><option value="legal">Oficio / legal (8.5 × 14 in)</option><option value="wide">Pantalla 16:9 (1920 × 1080)</option><option value="classic">Pantalla 4:3 (1600 × 1200)</option><option value="square">Cuadrado (1080 × 1080)</option></select></label><div class="workspace-fields"><label>Ancho<input id="wsWidth" type="number" min="0" step="any"></label><label>Alto<input id="wsHeight" type="number" min="0" step="any"></label></div><label>Unidad<select id="wsUnit"><option value="px">Píxeles (px)</option><option value="mm">Milímetros (mm)</option><option value="cm">Centímetros (cm)</option><option value="in">Pulgadas (in)</option></select></label><div class="btns"><button class="bt" id="wsPortrait">Vertical</button><button class="bt" id="wsLandscape">Horizontal</button><button class="bt" id="wsContent">Ajustar medidas al contenido</button></div><label>Posición<select id="wsPosition"><option value="previous">Mantener centro actual de la hoja</option><option value="content">Centrar sobre el contenido</option><option value="view">Centrar en la vista</option></select></label></div><div class="workspace-preview"><div id="workspacePreviewPaper"></div></div><p class="workspace-error" id="wsError" role="status"></p><p class="workspace-note">El exterior sigue siendo editable y no se borra. PNG, SVG y PDF completos se recortan al espacio definido; las selecciones, los PDF por marco y las copias editables conservan su propio alcance. Las unidades físicas se convierten a 96 px por pulgada.</p><div class="btns"><button class="bt on" id="wsApply">Aplicar</button><button class="bt" id="wsCancel">Cancelar</button><button class="bt" id="wsFit">Ver espacio actual</button></div></div>';
+  $('#wsMode').value=previous?'fixed':'infinite';
+  const initial=previous?PizarraCore.workspaceDisplay(previous):{width:1920,height:1080,unit:'px'};
+  let unit=initial.unit;
+  const setFields=(w,h,u)=>{$('#wsWidth').value=String(Number(w.toFixed(5)));$('#wsHeight').value=String(Number(h.toFixed(5)));$('#wsUnit').value=u;unit=u;};
+  setFields(initial.width,initial.height,initial.unit);
+  $('#wsPosition').value=previous?'previous':'content';$('#wsPosition').querySelector('option[value=previous]').disabled=!previous;
+  function size(){return PizarraCore.workspaceSize(Number($('#wsWidth').value),Number($('#wsHeight').value),$('#wsUnit').value);}
+  function preview(){
+    const fixed=$('#wsMode').value==='fixed',paper=$('#workspacePreviewPaper');
+    $('#wsFixed').hidden=!fixed;paper.classList.toggle('infinite',!fixed);$('#wsApply').disabled=false;$('#wsError').textContent='';
+    if(!fixed){paper.style.width='90%';paper.style.height='130px';paper.textContent='Lienzo infinito';return;}
+    try{const p=size(),scale=Math.min(210/p.w,136/p.h);paper.style.width=Math.max(12,p.w*scale)+'px';paper.style.height=Math.max(12,p.h*scale)+'px';paper.textContent=p.w+' × '+p.h+' px';}
+    catch(e){paper.style.width='120px';paper.style.height='90px';paper.textContent='Medidas inválidas';$('#wsError').textContent=e.message;$('#wsApply').disabled=true;}
+  }
+  $('#wsMode').onchange=preview;
+  $('#wsPreset').onchange=()=>{const p=WORKSPACE_PRESETS[$('#wsPreset').value];if(p)setFields(...p);preview();};
+  for(const id of ['wsWidth','wsHeight'])$('#'+id).oninput=()=>{$('#wsPreset').value='custom';preview();};
+  $('#wsUnit').onchange=()=>{const next=$('#wsUnit').value,f=PizarraCore.WORKSPACE_UNITS[unit]/PizarraCore.WORKSPACE_UNITS[next];setFields(Number($('#wsWidth').value)*f,Number($('#wsHeight').value)*f,next);preview();};
+  function orient(vertical){const w=Number($('#wsWidth').value),h=Number($('#wsHeight').value);if((vertical&&w>h)||(!vertical&&h>w))setFields(h,w,unit);preview();}
+  $('#wsPortrait').onclick=()=>orient(true);$('#wsLandscape').onclick=()=>orient(false);
+  $('#wsContent').onclick=()=>{const b=contentBounds();if(!b){$('#wsError').textContent='No hay contenido que ajustar.';return;}setFields(Math.max(16,Math.ceil(b.w+100)),Math.max(16,Math.ceil(b.h+100)),'px');$('#wsPreset').value='custom';$('#wsPosition').value='content';preview();};
+  $('#wsCancel').onclick=closeModal;
+  $('#wsFit').onclick=()=>{closeModal();fitWorkspace();};
+  $('#wsApply').onclick=()=>{
+    if(S.board!==owner||switchingBoard||libraryBusy)return closeModal();
+    try{
+      if($('#wsMode').value==='infinite')owner.workspace=null;
+      else{const p=size(),b=$('#wsPosition').value==='previous'?previous:$('#wsPosition').value==='content'?contentBounds():null;const center=b?{x:b.x+b.w/2,y:b.y+b.h/2}:viewCenter();owner.workspace=PizarraCore.placeWorkspace(p,center);}
+      closeModal();updateWorkspaceButton();scheduleSave();requestRender();if(owner.workspace)fitWorkspace();toast(owner.workspace?'Dimensiones guardadas':'Lienzo infinito restaurado');
+    }catch(e){$('#wsError').textContent=e.message;}
+  };
+  $('#modalBg').classList.add('open');preview();
+}
+$('#workspaceBtn').onclick=showWorkspaceSettings;
+updateWorkspaceButton();
+
+/* Exportar PDF estático sin depender del cuadro de impresión del sistema.
+   La salida no es un archivo editable: el JSON sigue siendo el original. */
+function pdfPageJPEG(box,items,fill='#fff'){
+  if(!box||!Number.isFinite(box.w)||!Number.isFinite(box.h)||box.w<=0||box.h<=0)throw Error('Dimensiones de página inválidas.');
+  const physicalScale=Math.min(1,32000/Math.max(box.w,box.h));
+  const scale=Math.min(2,8000/Math.max(box.w,box.h),Math.sqrt(16000000/(box.w*box.h)));
+  const cv=document.createElement('canvas');cv.width=Math.max(1,Math.floor(box.w*scale));cv.height=Math.max(1,Math.floor(box.h*scale));
+  const c=cv.getContext('2d'),saved=S.view,ed=S.editingId,crop=S.crop;
+  try{
+    c.fillStyle=fill;c.fillRect(0,0,cv.width,cv.height);
+    const sx=cv.width/box.w,sy=cv.height/box.h;
+    S.view={x:-box.x*sx,y:-box.y*sy,z:Math.min(sx,sy)};S.editingId=null;S.crop=null;
+    c.setTransform(sx,0,0,sy,-box.x*sx,-box.y*sy);drawItems(c,items,null);
+    const raw=cv.toDataURL('image/jpeg',.94).split(',')[1];if(!raw)throw Error('No se pudo rasterizar la página.');
+    const bytes=Uint8Array.from(atob(raw),v=>v.charCodeAt(0));
+    return {width:box.w*physicalScale,height:box.h*physicalScale,imageWidth:cv.width,imageHeight:cv.height,jpeg:bytes};
+  }finally{S.view=saved;S.editingId=ed;S.crop=crop;cv.width=cv.height=1;}
+}
+async function exportStaticPDF(byFrame=false){
+  if(!S.board)return;
+  commitEdit();const owner=S.board,name=safeName()+'.pdf';
+  const all=S.items.filter(i=>!i.hidden&&i.type!=='comment'),page=workspaceRect(),frames=byFrame?all.filter(i=>i.type==='frame'):[],pages=[];
+  if(byFrame&&!frames.length)return toast('Crea al menos un marco para exportar páginas');
+  if(!byFrame&&!page&&!all.length)return toast('El tablero está vacío');
+  if(frames.length>100)return toast('Exporta como máximo 100 marcos por PDF');
+  try{
+    // Wait for image decoding before producing the static document.
+    const jobs=all.filter(i=>i.type==='image').map(i=>getImg(i.asset)).filter(Boolean);
+    await Promise.all(jobs.map(img=>img.decode().catch(()=>{throw Error('Una imagen no pudo cargarse.');})));
+    if(S.board!==owner)return toast('El tablero cambió; vuelve a exportar.');
+    if(byFrame){for(const fr of frames)pages.push(pdfPageJPEG(rect(fr),all.filter(i=>i.type!=='frame'),fr.fill||'#fff'));}
+    else{const b0=page||unionBounds(all.map(bounds));const box=page||{x:b0.x-40,y:b0.y-70,w:b0.w+80,h:b0.h+110};pages.push(pdfPageJPEG(box,all,'#fff'));}
+    const pdf=PizarraCore.rasterPDF(pages);download(new Blob([pdf],{type:'application/pdf'}),name);toast('PDF estático exportado');
+  }catch(e){toast('No se pudo exportar PDF: '+e.message);}
+}

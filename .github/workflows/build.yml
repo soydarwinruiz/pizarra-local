@@ -34,7 +34,7 @@ jobs:
         shell: pwsh
         run: |
           $v = node -p "require('./package.json').version"
-          if ($v -in @('1.8.0','1.9.0','1.10.0','1.10.1')) {
+          if ($v -in @('1.8.0','1.9.0','1.10.0','1.10.1','1.11.0')) {
             Copy-Item "dist/Trazo.Setup.$v.exe" "dist/Pizarra.Local.Setup.$v.exe"
             Copy-Item "dist/Trazo-$v-portable.exe" "dist/PizarraLocal-$v-portable.exe"
           }

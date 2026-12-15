@@ -15,7 +15,7 @@ async function verify(width,dark){
     'const left=bar.getBoundingClientRect(),board=document.getElementById("topLeft").getBoundingClientRect();'+
     'resolve({count:buttons.length,colors,tops,wrap:getComputedStyle(bar).flexWrap,scroll:bar.scrollWidth>bar.clientWidth,viewport:innerWidth,right:left.right,overlap:left.top<board.bottom&&left.left<board.right&&left.right>board.left});'+
     '})))');
-  assert.equal(result.count,15);
+  assert.equal(result.count,16);
   assert.equal(new Set(result.colors).size,1,JSON.stringify(result.colors));
   assert.equal(new Set(result.tops).size,1,JSON.stringify(result.tops));
   assert.equal(result.wrap,'nowrap');
@@ -29,6 +29,8 @@ app.whenReady().then(async()=>{
   await verify(1440,false);await verify(1120,false);await verify(900,true);await verify(420,true);
   const timer=await win.webContents.executeJavaScript('(()=>{timerStart(1);const running=!!document.querySelector("#timerBtn svg")&&document.querySelector("#timerValue").textContent.length>0;timerReset();return {running,reset:!!document.querySelector("#timerBtn svg")&&!document.querySelector("#timerValue").textContent};})()');
   assert.deepEqual(timer,{running:true,reset:true});
-  console.log('Trazo: 15 iconos monocromos, una fila a 1440/1120/900/420 px, modo oscuro, temporizador y desplazamiento OK');
+  const workspace=await win.webContents.executeJavaScript('(async()=>{for(let i=0;i<50&&!S.board;i++)await new Promise(r=>setTimeout(r,100));if(!S.board)throw Error("Board not loaded");const n=S.items.length;showWorkspaceSettings();document.getElementById("wsMode").value="fixed";document.getElementById("wsMode").onchange();document.getElementById("wsPreset").value="letter";document.getElementById("wsPreset").onchange();document.getElementById("wsApply").click();const page=workspaceRect(),cv=renderToCanvas(false),saved=await saveNow(),stored=await Store.get(S.board.id);const dimensions=[cv.width,cv.height];cv.width=cv.height=1;const pdf=PizarraCore.rasterPDF([pdfPageJPEG(page,S.items.filter(i=>!i.hidden&&i.type!=="comment"))]);return {page,dimensions,saved,stored:stored.workspace,sameCount:n===S.items.length,pdf:new TextDecoder().decode(pdf.subarray(0,8))};})()');
+  assert.deepEqual(workspace.dimensions,[816,1056]);assert.equal(workspace.saved,true);assert.deepEqual(workspace.stored,workspace.page);assert.equal(workspace.sameCount,true);assert.equal(workspace.pdf,'%PDF-1.4');
+  console.log('Trazo: 16 iconos monocromos, una fila a 1440/1120/900/420 px, modo oscuro, temporizador y desplazamiento OK');
   clearTimeout(timeout);win.destroy();app.exit(0);
 }).catch(e=>{console.error(e);clearTimeout(timeout);app.exit(1);});

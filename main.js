@@ -227,7 +227,9 @@ const template = [
       {label: 'Exportar como PNG…', click: () => run('exportPNG(false)')},
       {label: 'Exportar selección como PNG…', click: () => run('exportPNG(true)')},
       {label: 'Exportar como SVG…', click: () => run('exportSVG()')},
-      {label: 'Imprimir / PDF…', accelerator: 'CmdOrCtrl+P', click: () => run('printPDF()')},
+      {label: 'Exportar PDF estático…', click: () => run('exportStaticPDF(false)')},
+      {label: 'PDF: una página por marco…', click: () => run('exportStaticPDF(true)')},
+      {label: 'Imprimir…', accelerator: 'CmdOrCtrl+P', click: () => run('printPDF()')},
       {type: 'separator'},
       {label: 'Insertar imagen…', click: () => run("document.getElementById('fileImg').click()")},
       {type: 'separator'},
@@ -252,6 +254,8 @@ const template = [
   {
     label: 'Ver',
     submenu: [
+      {label: 'Dimensiones del espacio de trabajo…', click: () => run('showWorkspaceSettings()')},
+      {label: 'Ajustar vista al espacio', click: () => run('fitWorkspace()')},
       {label: 'Ver todo', click: () => run('zoomToFit()')},
       {label: 'Zoom 100 %', click: () => run("document.getElementById('zoomPct').onclick()")},
       {label: 'Acercar', click: () => run('zoomAt(innerWidth/2, innerHeight/2, 1.25)')},

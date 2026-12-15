@@ -222,6 +222,16 @@ body.dark{--chrome-ink:#edf1ff;--chrome-hover:#30394b;--chrome-selected:#3a465f;
 @media(max-width:1250px) and (min-width:1051px){#topRight{--tool-size:33px;max-width:calc(100vw - 435px)}}
 @media(max-width:1050px){#topRight{--tool-size:36px;left:12px;right:auto;top:64px;max-width:calc(100vw - 24px);flex-wrap:nowrap;justify-content:flex-start}}
 @media(max-width:650px){#topRight{--tool-size:34px;gap:2px}#topRight .sep{margin:0 2px}#topRight .toolbar-group{gap:1px}#presUI{gap:3px}}
+
+.workspace-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.workspace-fields label,.workspace-dialog>label{display:grid;gap:5px;margin:9px 0;font-weight:600}
+.workspace-dialog select,.workspace-dialog input[type=number]{width:100%;min-width:0;padding:8px;border:1px solid var(--border);border-radius:7px;background:var(--panel);color:var(--text);font:inherit;user-select:text}
+.workspace-dialog .workspace-preview{height:160px;display:grid;place-items:center;border:1px solid var(--border);border-radius:9px;background:var(--bg);overflow:hidden}
+#workspacePreviewPaper{display:grid;place-items:center;text-align:center;white-space:pre-line;line-height:1.35;font-size:11px;font-weight:600;border:1px solid var(--muted);border-radius:2px;box-shadow:0 3px 10px rgba(0,0,0,.12);background:var(--panel);color:var(--text)}
+#workspacePreviewPaper.infinite{border-style:dashed;box-shadow:none;background:transparent}
+.workspace-dialog .workspace-error{font-size:12px;min-height:18px;margin:7px 0}
+.workspace-dialog .workspace-note{font-size:12px;color:var(--muted);line-height:1.45}
+.workspace-dialog .btns{margin:10px 0}
 </style>
 </head>
 <body>
@@ -262,6 +272,7 @@ body.dark{--chrome-ink:#edf1ff;--chrome-hover:#30394b;--chrome-selected:#3a465f;
   <div class="sep" aria-hidden="true"></div>
   <div class="toolbar-group" role="group" aria-label="Navegación y organización">
     <button class="tb" id="searchBtn" type="button" title="Buscar (Ctrl+F)" aria-label="Buscar (Ctrl+F)"><svg class="trazo-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
+    <button class="tb" id="workspaceBtn" type="button" title="Dimensiones del espacio de trabajo" aria-label="Dimensiones del espacio de trabajo"><svg class="trazo-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="4" width="16" height="16" rx="1.5"/><path d="M8 4v3m4-3v2m4-2v3M4 8h3m-3 4h2m-2 4h3"/></svg></button>
     <button class="tb" id="layersBtn" type="button" title="Capas" aria-label="Capas"><svg class="trazo-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/></svg></button>
     <button class="tb" id="commentsBtn" type="button" title="Comentarios" aria-label="Comentarios"><svg class="trazo-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.5 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-3.5-.7L4 21l1.5-4.5A8.5 8.5 0 1 1 20.5 11.5Z"/><path d="M8 11.5h.01m4 0h.01m4 0h.01"/></svg><span id="cmtBadge"></span></button>
   </div>
@@ -367,8 +378,9 @@ body.dark{--chrome-ink:#edf1ff;--chrome-hover:#30394b;--chrome-selected:#3a465f;
   <button class="mi" data-ex="png">🖼 Exportar tablero como PNG</button>
   <button class="mi" data-ex="pngsel">🖼 Exportar selección como PNG</button>
   <button class="mi" data-ex="svg">📐 Exportar como SVG (vectorial)</button>
-  <button class="mi" data-ex="pdf">🖨 Imprimir / guardar PDF</button>
+  <button class="mi" data-ex="pdf">Exportar PDF estático</button>
   <button class="mi" data-ex="pdfpages">PDF: una página por marco</button>
+  <button class="mi" data-ex="print">Imprimir tablero…</button>
   <hr>
   <button class="mi" data-ex="json">💾 Guardar copia (.json)</button>
   <button class="mi" data-ex="import">📂 Importar tablero (.json)</button>
@@ -1135,7 +1147,8 @@ function render() {
   const {x: vx, y: vy, z} = S.view;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = bgColor(); ctx.fillRect(0, 0, W, H);
-  drawBoardGrid(W,H,vx,vy,z);
+  const page=S.presenting?null:workspaceRect();
+  if(page)drawWorkspaceBase(page,W,H,vx,vy,z);else drawBoardGrid(W,H,vx,vy,z);
   ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * vx, dpr * vy);
   const w0 = toWorld(-50, -50), w1 = toWorld(W + 50, H + 50);
   drawItems(ctx, S.items, {x: w0.x, y: w0.y, w: w1.x - w0.x, h: w1.y - w0.y});
@@ -1146,6 +1159,7 @@ function render() {
     strokeSmooth(ctx, drag.pts.map(p => ({x: p[0], y: p[1]}))); ctx.restore();
   }
   if (drag && drag.mode === 'conn') drawItem(ctx, drag.item);
+  if(page)drawWorkspaceEdge(page,W,H,vx,vy,z);
   drawOverlay();drawPresentationOverlay();
   drawMinimap();
   if (S.editingId) positionEditor();
@@ -1274,11 +1288,12 @@ function drawMinimap() {
   mmc.setTransform(dpr, 0, 0, dpr, 0, 0); mmc.clearRect(0, 0, W, H);
   mmc.fillStyle = S.dark ? '#26262b' : '#fff'; mmc.fillRect(0, 0, W, H);
   const a = toWorld(0, 0), b = toWorld(innerWidth, innerHeight), view = {x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y};
-  const cb = contentBounds(), wb0 = cb ? unionBounds([cb, view]) : view;
+  const cb = contentBounds(),page=workspaceRect(),wb0 = unionBounds([cb,page,view].filter(Boolean));
   const pad = Math.max(wb0.w, wb0.h) * 0.05, wb = {x: wb0.x - pad, y: wb0.y - pad, w: wb0.w + 2 * pad, h: wb0.h + 2 * pad};
   const sc = Math.min(W / wb.w, H / wb.h), ox = (W - wb.w * sc) / 2, oy = (H - wb.h * sc) / 2;
   mmMap = {wb, sc, ox, oy};
   const R = bb => [ox + (bb.x - wb.x) * sc, oy + (bb.y - wb.y) * sc, Math.max(1, bb.w * sc), Math.max(1, bb.h * sc)];
+  if(page){mmc.fillStyle=S.dark?'#1b1b1f':'#fff';mmc.fillRect(...R(page));mmc.strokeStyle=S.dark?'#abb6d0':'#64748b';mmc.lineWidth=1;mmc.strokeRect(...R(page));}
   for (const it of S.items) {
     if(it.hidden)continue;
     const r = R(bounds(it));
@@ -2191,7 +2206,7 @@ function viewFor(b, margin = 80, maxZ = 2) {
   const W = innerWidth, H = innerHeight, z = clamp(Math.min((W - margin * 2) / Math.max(b.w, 1), (H - margin * 2) / Math.max(b.h, 1)), 0.05, maxZ);
   return {z, x: W / 2 - (b.x + b.w / 2) * z, y: H / 2 - (b.y + b.h / 2) * z};
 }
-function zoomToFit() { const b = contentBounds(); if (!b) { animateView({x: innerWidth / 2, y: innerHeight / 2, z: 1}); return; } animateView(viewFor(b, 80, 1.5)); }
+function zoomToFit() { const b = unionBounds([contentBounds(),workspaceRect()].filter(Boolean)); if (!b) { animateView({x: innerWidth / 2, y: innerHeight / 2, z: 1}); return; } animateView(viewFor(b, 80, 1.5)); }
 function zoomToSelection() { const sel = selectedItems(); if (!sel.length) return zoomToFit(); animateView(viewFor(unionBounds(sel.map(bounds)), 100, 2)); }
 $('#zoomIn').onclick = () => zoomAt(innerWidth / 2, innerHeight / 2, 1.25);
 $('#zoomOut').onclick = () => zoomAt(innerWidth / 2, innerHeight / 2, 0.8);
@@ -2464,7 +2479,7 @@ document.addEventListener('pointerdown', e => { if (!e.target.closest('.menu') &
 $('#exportBtn').onclick = e => openMenu('#exportMenu', e.currentTarget);
 $('#exportMenu').addEventListener('click', e => {
   const b = e.target.closest('[data-ex]'); if (!b) return; closeMenus();
-  ({png: () => exportPNG(false), pngsel: () => exportPNG(true), svg: exportSVG, pdf: () => printPDF(false), pdfpages: () => printPDF(true), json: exportJSON, import: () => $('#fileJson').click(), insertimg: () => $('#fileImg').click()})[b.dataset.ex]();
+  ({png: () => exportPNG(false), pngsel: () => exportPNG(true), svg: exportSVG, pdf: () => exportStaticPDF(false), pdfpages: () => exportStaticPDF(true), print: () => printPDF(false), json: exportJSON, import: () => $('#fileJson').click(), insertimg: () => $('#fileImg').click()})[b.dataset.ex]();
 });
 $('#templateMenu').addEventListener('click', e => { const b = e.target.closest('[data-tpl]'); if (!b) return; closeMenus(); insertTemplate(b.dataset.tpl); });
 $('#fileImg').addEventListener('change', async e => { const c = viewCenter(), files = [...e.target.files]; e.target.value = ''; for (const [i, f] of files.entries()) { if (isPdf(f)) await addPdfFile(f, c); else addImageFile(f, {x: c.x + i * 40, y: c.y + i * 40}); } });
@@ -2494,20 +2509,20 @@ function renderToCanvas(onlySel, maxScale = 2) {
   let items = (onlySel ? withInnerConnectors([...S.sel]) : S.items).filter(i => !i.hidden && i.type !== 'comment');
   if (onlySel) { const ids = new Set(items.map(i => i.id)); for (const f of items.filter(i => i.type === 'frame')) for (const it of S.items) if (!ids.has(it.id) && inside(bounds(it), f)) { ids.add(it.id); } items = S.items.filter(i => ids.has(i.id)); }
   items = items.filter(i => !i.hidden && i.type !== 'comment');
-  if (!items.length) { toast(onlySel ? 'No hay nada seleccionado' : 'El tablero está vacío'); return null; }
+  const page=onlySel?null:workspaceRect();
+  if (!items.length&&!page) { toast(onlySel ? 'No hay nada seleccionado' : 'El tablero está vacío'); return null; }
   const saved = S.view, b0 = unionBounds(items.map(bounds)), pad = 40;
   const hasFrame = items.some(i => i.type === 'frame');
-  const b = {x: b0.x - pad, y: b0.y - pad - (hasFrame ? 30 : 0), w: b0.w + pad * 2, h: b0.h + pad * 2 + (hasFrame ? 30 : 0)};
-  const scale = Math.min(maxScale, 8000 / Math.max(b.w, b.h));
+  const b = page||{x: b0.x - pad, y: b0.y - pad - (hasFrame ? 30 : 0), w: b0.w + pad * 2, h: b0.h + pad * 2 + (hasFrame ? 30 : 0)};
+  const scale = page?1:Math.min(maxScale, 8000 / Math.max(b.w, b.h),Math.sqrt(32000000/(b.w*b.h)));
   const cv = document.createElement('canvas'); cv.width = Math.ceil(b.w * scale); cv.height = Math.ceil(b.h * scale);
-  const c = cv.getContext('2d'); c.fillStyle = S.dark ? '#1b1b1f' : '#ffffff'; c.fillRect(0, 0, cv.width, cv.height);
-  S.view = {x: -b.x * scale, y: -b.y * scale, z: scale};
-  const ed = S.editingId; S.editingId = null;
-  c.setTransform(scale, 0, 0, scale, -b.x * scale, -b.y * scale); drawItems(c, items, null);
-  S.view = saved; S.editingId = ed;
+  const c = cv.getContext('2d'); c.fillStyle = page?'#ffffff':S.dark?'#1b1b1f':'#ffffff'; c.fillRect(0, 0, cv.width, cv.height);
+  const ed = S.editingId,crop=S.crop; S.editingId = null;S.crop=null;
+  try{S.view = {x: -b.x * scale, y: -b.y * scale, z: scale};c.setTransform(scale, 0, 0, scale, -b.x * scale, -b.y * scale); drawItems(c, items, null);}
+  finally{S.view = saved; S.editingId = ed;S.crop=crop;}
   return cv;
 }
-function exportPNG(onlySel) { commitEdit();const cv = renderToCanvas(onlySel); if (!cv) return; cv.toBlob(bl => download(bl, safeName() + '.png'), 'image/png'); toast('PNG exportado'); }
+function exportPNG(onlySel) { commitEdit();const cv = renderToCanvas(onlySel); if (!cv) return;const name=safeName()+'.png';cv.toBlob(bl => {if(bl){download(bl,name);toast('PNG exportado');}else toast('No se pudo generar el PNG');cv.width=cv.height=1;},'image/png'); }
 function printPDF(byFrame=false){
   commitEdit();const frames=byFrame?S.items.filter(i=>i.type==='frame'&&!i.hidden):[];
   if(byFrame&&!frames.length)return toast('Crea al menos un marco para exportar páginas');
@@ -2521,15 +2536,18 @@ function printPDF(byFrame=false){
       pages.push(cv.toDataURL('image/png'));cv.width=cv.height=1;
     }}else{const cv=renderToCanvas(false,2);if(cv)pages.push(cv.toDataURL('image/png'));}
     if(!pages.length){win.close();return;}
-    win.document.write('<title>'+esc(S.board.name)+'</title><style>@page{margin:10mm;size:landscape}body{margin:0}section{height:180mm;display:flex;align-items:center;justify-content:center;break-after:page}section:last-child{break-after:auto}img{max-width:100%;max-height:100%;object-fit:contain}</style>'+pages.map(src=>'<section><img src="'+src+'"></section>').join(''));
+    const page=byFrame?null:workspaceRect();
+    const paper=page?workspacePrintCSS(page):'@page{margin:10mm;size:landscape}body{margin:0}section{height:180mm;display:flex;align-items:center;justify-content:center;break-after:page}section:last-child{break-after:auto}img{max-width:100%;max-height:100%;object-fit:contain}';
+    win.document.write('<title>'+esc(S.board.name)+'</title><style>'+paper+'</style>'+pages.map(src=>'<section><img src="'+src+'"></section>').join(''));
     win.document.close();const runPrint=()=>win.setTimeout(()=>win.print(),150);if(win.document.readyState==='complete')runPrint();else win.addEventListener('load',runPrint,{once:true});
   }catch(e){win.close();toast('Error de impresión: '+e.message);}
 }
 function exportSVG() {
-  commitEdit();const items = S.items.filter(i => !i.hidden && i.type !== 'comment'); if (!items.length) return toast('El tablero está vacío');
-  const b0 = unionBounds(items.map(bounds)), pad = 40, b = {x: b0.x - pad, y: b0.y - pad - 30, w: b0.w + 2 * pad, h: b0.h + 2 * pad + 30};
+  commitEdit();const page=workspaceRect();
+  const items=S.items.filter(i=>!i.hidden&&i.type!=='comment');if(!items.length&&!page)return toast('El tablero está vacío');
+  const b0 = unionBounds(items.map(bounds)), pad = 40, b = page||{x: b0.x - pad, y: b0.y - pad - 30, w: b0.w + 2 * pad, h: b0.h + 2 * pad + 30};
   const X = n => Math.round(n * 100) / 100, out = [];
-  out.push(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${X(b.x)} ${X(b.y)} ${X(b.w)} ${X(b.h)}" width="${X(b.w)}" height="${X(b.h)}" font-family="Inter, system-ui, sans-serif">`);
+  out.push(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${X(b.x)} ${X(b.y)} ${X(b.w)} ${X(b.h)}" width="${X(b.w)}" height="${X(b.h)}" overflow="hidden" font-family="Inter, system-ui, sans-serif">`);
   out.push(`<defs><filter id="sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-opacity=".2"/></filter></defs>`);
   out.push(`<rect x="${X(b.x)}" y="${X(b.y)}" width="${X(b.w)}" height="${X(b.h)}" fill="#fff"/>`);
   const txt = (it, box, size, o) => {
@@ -2567,6 +2585,7 @@ function exportSVG() {
     shapePath(pc, s, x, y, w, h); return pc.d;
   };
   const saved = S.view; S.view = {x: 0, y: 0, z: 1};
+  if(page){out.push(`<defs><clipPath id="workspaceClip"><rect x="${X(b.x)}" y="${X(b.y)}" width="${X(b.w)}" height="${X(b.h)}"/></clipPath></defs><g clip-path="url(#workspaceClip)">`);}
   const order = [...items.filter(i => i.type === 'frame'), ...items.filter(i => i.type !== 'frame')];
   for (const it of order) {
     const op = it.opacity != null && it.opacity < 1 ? ` opacity="${esc(it.opacity)}"` : '';
@@ -2598,12 +2617,13 @@ function exportSVG() {
     out.push('</g>');
   }
   S.view = saved;
+  if(page)out.push('</g>');
   out.push('</svg>');
   download(new Blob([out.join('\n')], {type: 'image/svg+xml'}), safeName() + '.svg'); toast('SVG exportado');
 }
 function exportJSON() {
   commitEdit();if(!S.board)return;
-  const data = {app: 'pizarra-local', version: 1, name: S.board.name, background:S.board.background, exported: new Date().toISOString(), items: S.items, assets: S.assets};
+  const data = {app: 'pizarra-local', version: 1, name: S.board.name, background:S.board.background, workspace:workspaceRect(), exported: new Date().toISOString(), items: S.items, assets: S.assets};
   download(new Blob([JSON.stringify(data)], {type: 'application/json'}), safeName() + '.json'); toast('Copia guardada');
 }
 const isImageData = value => typeof value === 'string' && /^data:image\/[\w.+-]+;base64,[a-z0-9+/]+=*$/i.test(value);
@@ -2623,6 +2643,7 @@ function validateBoardImport(data) {
       || (data.version !== undefined && data.version !== 1)) {
     throw new Error('formato de tablero no válido');
   }
+  PizarraCore.normalizeWorkspace(data.workspace);
   if(data.items.length>50000)throw new Error('demasiados elementos');
   const assets = data.assets ?? {};
   if (!record(assets) || !Object.values(assets).every(isImageData)) {
@@ -2656,7 +2677,7 @@ async function importJSONFile(f) {
     const d = JSON.parse(await f.text());
     if(d.app==='pizarra-local-library')return importLibrary(f);
     const assets = validateBoardImport(d);
-    const b = {id: uid(), name: (d.name || f.name.replace(/\.json$/, '')) + ' (importado)', items: d.items, assets, background:boardBackgrounds.includes(d.background)?d.background:'dots', view: null, created: Date.now(), updated: Date.now()};
+    const b = {id: uid(), name: (d.name || f.name.replace(/\.json$/, '')) + ' (importado)', items: d.items, assets, background:boardBackgrounds.includes(d.background)?d.background:'dots',workspace:PizarraCore.normalizeWorkspace(d.workspace), view: null, created: Date.now(), updated: Date.now()};
     await Store.put(b); await openBoard(b.id); toast('Tablero importado'); renderBoardList();
   } catch (e) { toast('No se pudo importar: ' + e.message); }
 }
@@ -2826,13 +2847,13 @@ async function openBoard(id){
     if(typeof cancelTizaGeneration==='function')cancelTizaGeneration(true);
     if(typeof stopLanSharing==='function')await stopLanSharing();
     clearTimeout(saveTimer);saveTimer=null;clearTimeout(viewSaveT);closeMenus();if(S.crop)endCrop();hideCommentPop();if(S.presenting)exitPresent();closeSearch();
-    S.board=b;S.items=b.items||[];S.assets=b.assets||{};imgCache.clear();
+    S.board=b;S.items=b.items||[];S.assets=b.assets||{};imgCache.clear();updateWorkspaceButton();
     const used=new Set(S.items.filter(i=>i.type==='image').map(i=>i.asset));for(const k of Object.keys(S.assets))if(!used.has(k))delete S.assets[k];
     S.sel.clear();undoStack=[];redoStack=[];lastMerge=null;updateUndoBtns();reindex();savedRevision=saveRevision=0;saveFailed=false;
     $('#boardName').value=b.name;document.title=b.name+' · '+appDisplayName();$('#backgroundSelect').value=boardBackgrounds.includes(b.background)?b.background:'dots';
     try{localStorage.setItem('pizarra-last',id);}catch{}
     if(b.view&&Number.isFinite(b.view.x)&&Number.isFinite(b.view.y)&&Number.isFinite(b.view.z)&&b.view.z>0)S.view={x:b.view.x,y:b.view.y,z:clamp(b.view.z,.05,8)};
-    else{S.view={x:0,y:0,z:1};const cb=contentBounds();S.view=cb?viewFor(cb,80,1):{x:innerWidth/2,y:innerHeight/2,z:1};}
+    else{S.view={x:0,y:0,z:1};const cb=workspaceRect()||contentBounds();S.view=cb?viewFor(cb,80,1):{x:innerWidth/2,y:innerHeight/2,z:1};}
     $('#saveState').textContent='✓ Guardado';updatePanel();requestRender();return true;
   }catch(e){toast('No se pudo abrir: '+e.message);return false;}finally{switchingBoard=false;}
 }
@@ -2862,7 +2883,7 @@ function welcomeItems() {
 function showHelp() {
   const K = (k, d) => `<tr><td>${k.split(' ').map(x => `<kbd>${x}</kbd>`).join(' ')}</td><td>${d}</td></tr>`;
   $('#modal').innerHTML = `<button class="tb" style="position:absolute;right:12px;top:12px" onclick="closeModal()">✕</button><h2>${esc(appDisplayName())} · Ayuda</h2>
-  <p>Una pizarra infinita estilo Miro que funciona 100% en tu ordenador. Todo se guarda automáticamente en este navegador.</p>
+  <p>Una pizarra local con espacio infinito o dimensiones configurables. Pulsa Dimensiones del espacio de trabajo en la barra superior para elegir el formato. Todo se guarda automáticamente en este navegador.</p>
   <div class="cols"><table>
   <tr><td colspan=2><b>Herramientas</b></td></tr>
   ${K('V', 'Seleccionar')}${K('H', 'Mano / mover lienzo')}${K('N', 'Nota adhesiva')}${K('T', 'Texto')}${K('R', 'Rectángulo')}${K('O', 'Elipse')}

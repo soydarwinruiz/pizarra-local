@@ -120,7 +120,7 @@ test('identidad Trazo completa, perfil anterior y actualizaciones de transición
 
 test('barra superior monocroma, agrupada y de una sola fila',()=>{
   const html=read('index.html'),bar=html.slice(html.indexOf('<div id="topRight"'),html.indexOf('<div id="toolbar"'));
-  const ids=['undoBtn','redoBtn','searchBtn','layersBtn','commentsBtn','teachBtn','timerBtn','presentBtn','lanBtn','aiTizaBtn','exportBtn','themeBtn','updateBtn','settingsBtn','helpBtn'];
+  const ids=['undoBtn','redoBtn','searchBtn','workspaceBtn','layersBtn','commentsBtn','teachBtn','timerBtn','presentBtn','lanBtn','aiTizaBtn','exportBtn','themeBtn','updateBtn','settingsBtn','helpBtn'];
   assert.equal((bar.match(/class="toolbar-group"/g)||[]).length,5);
   for(const id of ids){
     const button=bar.match(new RegExp('<button[^>]*id="'+id+'"[^>]*>[\\s\\S]*?<\\/button>'))?.[0];
@@ -136,4 +136,15 @@ test('barra superior monocroma, agrupada y de una sola fila',()=>{
   assert.ok(html.includes("$('#timerValue').textContent"));
   assert.ok(!html.includes("b.textContent = '⏱'"));
   assert.ok(html.includes("$('#themeBtn').setAttribute('aria-pressed'"));
+});
+
+test('espacio configurable se guarda, restaura y exporta sin perder objetos',()=>{
+  const h=read('index.html'),f=read('features.js'),m=read('main.js');
+  assert.ok(h.includes('id="workspaceBtn"'));assert.ok(h.includes('workspace:workspaceRect()'));
+  assert.ok(h.includes('workspace:PizarraCore.normalizeWorkspace(d.workspace)'));
+  assert.ok(f.includes('out.workspace=PizarraCore.normalizeWorkspace(b.workspace)'));
+  assert.ok(f.includes('owner.workspace=PizarraCore.placeWorkspace'));
+  assert.ok(h.includes('const scale = page?1:'));
+  assert.ok(h.includes('workspaceClip'));assert.ok(f.includes('PizarraCore.rasterPDF(pages)'));
+  assert.ok(m.includes("run('exportStaticPDF(false)')"));
 });

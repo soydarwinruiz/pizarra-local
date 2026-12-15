@@ -86,3 +86,23 @@ test('IA local: recurso validado y geometría editable',()=>{
   assert.throws(()=>C.parseAiResource('texto sin JSON'));
   for(const nodos of [[{id:'r',texto:'x',padre:'r'},{id:'x',texto:'y',padre:null}],[{id:'r',texto:'x',padre:null},{id:'r',texto:'y',padre:'r'}],[{id:'r',texto:'x',padre:null},{id:'b',texto:'y',padre:null}]])assert.throws(()=>C.parseAiResource(JSON.stringify({titulo:'Prueba',nodos})));
 });
+
+test('dimensiones, unidades, posición y compatibilidad del espacio',()=>{
+  assert.deepEqual(C.workspaceSize(1920,1080),{w:1920,h:1080,unit:'px'});
+  assert.deepEqual(C.workspaceSize(8.5,11,'in'),{w:816,h:1056,unit:'in'});
+  assert.deepEqual(C.workspaceSize(210,297,'mm'),{w:794,h:1123,unit:'mm'});
+  const p=C.placeWorkspace(C.workspaceSize(1920,1080),{x:100,y:100});
+  assert.deepEqual(p,{x:-860,y:-440,w:1920,h:1080,unit:'px'});
+  assert.equal(C.normalizeWorkspace(undefined),null);assert.deepEqual(C.normalizeWorkspace(p),p);
+  assert.equal(C.workspaceDisplay(p,'in').width,20);
+  for(const size of [[0,100],[-1,100],[Infinity,100],[8001,50],[8000,8000]])assert.throws(()=>C.workspaceSize(...size));
+  assert.throws(()=>C.normalizeWorkspace({...p,x:Infinity}));assert.throws(()=>C.normalizeWorkspace({...p,unit:'bad'}));
+});
+test('PDF estático: páginas, dimensiones y tabla de offsets binarios',()=>{
+  const jpeg=new Uint8Array([255,216,255,217]),page={width:816,height:1056,imageWidth:816,imageHeight:1056,jpeg};
+  const pdf=C.rasterPDF([page,{...page,width:1920,height:1080}]),s=Buffer.from(pdf).toString('latin1');
+  assert.match(s,/^%PDF-1\.4/);assert.match(s,/\/Count 2/);assert.match(s,/\/MediaBox \[0 0 612 792\]/);assert.match(s,/\/MediaBox \[0 0 1440 810\]/);
+  const xref=Number(/startxref\n(\d+)/.exec(s)[1]);assert.equal(s.slice(xref,xref+4),'xref');
+  const lines=s.slice(xref).split('\n');for(let i=1;i<9;i++)assert.equal(s.slice(Number(lines[i+2].slice(0,10)),Number(lines[i+2].slice(0,10))+String(i).length+6),i+' 0 obj');
+  assert.throws(()=>C.rasterPDF([]));assert.throws(()=>C.rasterPDF([{...page,jpeg:new Uint8Array([1,2,3,4])}]));
+});

@@ -149,7 +149,9 @@ for(const [name,handler] of Object.entries(updateHandlers))ipcMain.handle('pizar
 
 
 function run(js) {
-  if (win && !win.isDestroyed()) win.webContents.executeJavaScript(js).catch(() => {});
+  const homeSafe=["newBoard()","showHome()","exportLibrary()","openUpdatePanel(true)","changeAppDisplayName()","showHelp()","showAppAbout()","document.getElementById('fileJson').click()","document.getElementById('themeBtn').click()"];
+  const guarded=homeSafe.includes(js)?js:'if(typeof homeVisible==="function"&&homeVisible()){toast("Abre un proyecto para usar esta herramienta");}else{'+js+'}';
+  if (win && !win.isDestroyed()) win.webContents.executeJavaScript(guarded).catch(() => {});
 }
 // Los atajos de edición los gestiona la propia página (registerAccelerator: false);
 // el menú solo los muestra. Si el foco está en un campo de texto se usa la acción nativa; si no, la de la pizarra.
@@ -217,7 +219,8 @@ const template = [
     label: 'Archivo',
     submenu: [
       {label: 'Nuevo tablero…', accelerator: 'CmdOrCtrl+N', click: () => run('newBoard()')},
-      {label: 'Mis tableros', accelerator: 'CmdOrCtrl+O', click: () => run("document.getElementById('sidebar').classList.add('open'); renderBoardList()")},
+      {label: 'Inicio de proyectos', accelerator: 'CmdOrCtrl+O', click: () => run('showHome()')},
+      {label: 'Biblioteca lateral', click: () => run("document.getElementById('sidebar').classList.add('open'); renderBoardList()")},
       {type: 'separator'},
       {label: 'Importar tablero (.json)…', click: () => run("document.getElementById('fileJson').click()")},
       {label: 'Guardar copia (.json)…', click: () => run('exportJSON()')},
@@ -227,7 +230,9 @@ const template = [
       {label: 'Exportar como PNG…', click: () => run('exportPNG(false)')},
       {label: 'Exportar selección como PNG…', click: () => run('exportPNG(true)')},
       {label: 'Exportar como SVG…', click: () => run('exportSVG()')},
-      {label: 'Imprimir / PDF…', accelerator: 'CmdOrCtrl+P', click: () => run('printPDF()')},
+      {label: 'Exportar PDF estático…', click: () => run('exportStaticPDF(false)')},
+      {label: 'PDF: una página por marco…', click: () => run('exportStaticPDF(true)')},
+      {label: 'Imprimir…', accelerator: 'CmdOrCtrl+P', click: () => run('printPDF()')},
       {type: 'separator'},
       {label: 'Insertar imagen…', click: () => run("document.getElementById('fileImg').click()")},
       {type: 'separator'},
@@ -252,6 +257,8 @@ const template = [
   {
     label: 'Ver',
     submenu: [
+      {label: 'Dimensiones del espacio de trabajo…', click: () => run('showWorkspaceSettings()')},
+      {label: 'Ajustar vista al espacio', click: () => run('fitWorkspace()')},
       {label: 'Ver todo', click: () => run('zoomToFit()')},
       {label: 'Zoom 100 %', click: () => run("document.getElementById('zoomPct').onclick()")},
       {label: 'Acercar', click: () => run('zoomAt(innerWidth/2, innerHeight/2, 1.25)')},

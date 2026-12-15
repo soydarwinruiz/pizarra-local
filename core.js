@@ -133,5 +133,53 @@
     }
     return {nodes,width,height};
   }
-  return {pageRange, inverse, apply, combine, active, normalizeSearch, rightDragStarted, contextEntries, instantiateTemplate, parseAiResource, layoutAiResource};
+  const WORKSPACE_UNITS=Object.freeze({px:1,mm:96/25.4,cm:96/2.54,in:96});
+  function workspaceSize(width,height,unit='px'){
+    if(!Object.hasOwn(WORKSPACE_UNITS,unit)||typeof width!=='number'||typeof height!=='number'||!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0)throw Error('Introduce medidas positivas y una unidad válida.');
+    const factor=WORKSPACE_UNITS[unit],w=Math.round(width*factor),h=Math.round(height*factor);
+    if(w<16||h<16||w>8000||h>8000||w*h>32000000)throw Error('Usa entre 16 y 8000 px por lado y un máximo de 32 millones de píxeles.');
+    return {w,h,unit};
+  }
+  function normalizeWorkspace(value){
+    if(value===undefined||value===null)return null;
+    if(!value||typeof value!=='object'||Array.isArray(value)||!Number.isFinite(value.x)||!Number.isFinite(value.y)||Math.abs(value.x)>1e8||Math.abs(value.y)>1e8||!Number.isInteger(value.w)||!Number.isInteger(value.h))throw Error('Dimensiones del espacio no válidas.');
+    const {w,h}=workspaceSize(value.w,value.h,'px'),unit=value.unit??'px';
+    if(!Object.hasOwn(WORKSPACE_UNITS,unit))throw Error('Unidad del espacio no válida.');
+    return {x:value.x,y:value.y,w,h,unit};
+  }
+  function placeWorkspace(size,center){
+    return normalizeWorkspace({x:center.x-size.w/2,y:center.y-size.h/2,w:size.w,h:size.h,unit:size.unit});
+  }
+  function workspaceDisplay(value,unit){
+    const p=normalizeWorkspace(value);if(!p)return null;
+    const u=unit??p.unit;if(!Object.hasOwn(WORKSPACE_UNITS,u))throw Error('Unidad no válida.');
+    const factor=WORKSPACE_UNITS[u];
+    return {width:p.w/factor,height:p.h/factor,unit:u};
+  }
+  // Static, portable PDF containing one JPEG image per page. All offsets count bytes.
+  // Page sizes use CSS pixels (96/in), independent of the raster resolution.
+  function rasterPDF(pages){
+    if(!Array.isArray(pages)||!pages.length||pages.length>100)throw Error('El PDF admite de 1 a 100 páginas.');
+    const encoder=new TextEncoder(),parts=[],offsets=[0];let length=0;
+    const append=v=>{const bytes=typeof v==='string'?encoder.encode(v):v;parts.push(bytes);length+=bytes.length;if(length>200*1024*1024)throw Error('PDF demasiado grande. Exporta menos páginas.');};
+    const obj=(id,body,bytes)=>{offsets[id]=length;append(id+' 0 obj\n'+body);if(bytes){append('\nstream\n');append(bytes);append('\nendstream');}append('\nendobj\n');};
+    const num=n=>String(Math.round(n*10000)/10000);
+    append('%PDF-1.4\n');append(new Uint8Array([37,226,227,207,211,10]));
+    obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+    obj(2,'<< /Type /Pages /Count '+pages.length+' /Kids ['+pages.map((_,i)=>(3+i*3)+' 0 R').join(' ')+'] >>');
+    pages.forEach((p,i)=>{
+      if(!p||![p.width,p.height,p.imageWidth,p.imageHeight].every(v=>Number.isFinite(v)&&v>0&&v<=32000)||!Number.isInteger(p.imageWidth)||!Number.isInteger(p.imageHeight)||!(p.jpeg instanceof Uint8Array)||p.jpeg.length<4||p.jpeg[0]!==255||p.jpeg[1]!==216||p.jpeg[p.jpeg.length-2]!==255||p.jpeg[p.jpeg.length-1]!==217)throw Error('Imagen de página inválida.');
+      const page=3+i*3,image=page+1,contents=page+2,w=num(p.width*.75),h=num(p.height*.75);
+      obj(page,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+w+' '+h+'] /Resources << /XObject << /Im0 '+image+' 0 R >> >> /Contents '+contents+' 0 R >>');
+      obj(image,'<< /Type /XObject /Subtype /Image /Width '+p.imageWidth+' /Height '+p.imageHeight+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+p.jpeg.length+' >>',p.jpeg);
+      const stream=encoder.encode('q\n'+w+' 0 0 '+h+' 0 0 cm\n/Im0 Do\nQ\n');
+      obj(contents,'<< /Length '+stream.length+' >>',stream);
+    });
+    const xref=length,count=3+pages.length*3;
+    append('xref\n0 '+count+'\n0000000000 65535 f \n');
+    for(let i=1;i<count;i++)append(String(offsets[i]).padStart(10,'0')+' 00000 n \n');
+    append('trailer\n<< /Size '+count+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+    const result=new Uint8Array(length);let at=0;for(const p of parts){result.set(p,at);at+=p.length;}return result;
+  }
+  return {pageRange, inverse, apply, combine, active, normalizeSearch, rightDragStarted, contextEntries, instantiateTemplate, parseAiResource, layoutAiResource, WORKSPACE_UNITS,workspaceSize,normalizeWorkspace,placeWorkspace,workspaceDisplay,rasterPDF};
 });

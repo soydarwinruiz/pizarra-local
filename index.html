@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>Trazo</title>
+<link rel="icon" type="image/svg+xml" href="brand/logo.svg">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
-:root{--bg:#f2f2f2;--panel:#fff;--text:#1a1a1a;--muted:#6b6b6b;--border:#e3e3e3;--accent:#4262ff;--hover:#eef1ff;--shadow:0 2px 14px rgba(0,0,0,.12)}
-body.dark{--bg:#1b1b1f;--panel:#26262b;--text:#eee;--muted:#a0a0a8;--border:#3a3a40;--hover:#34374d;--shadow:0 2px 14px rgba(0,0,0,.5)}
+:root{--bg:#f3f5fa;--panel:#fff;--text:#19243d;--muted:#59667d;--border:#dce3ef;--accent:#354fdb;--hover:#edf1ff;--shadow:0 3px 18px rgba(25,36,61,.10)}
+body.dark{--bg:#171c29;--panel:#232a3b;--text:#edf1ff;--muted:#b3bfd5;--border:#3c465d;--accent:#4b61de;--hover:#303c60;--shadow:0 3px 18px rgba(0,0,0,.45)}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text);background:var(--bg);font-size:13px;user-select:none;-webkit-user-select:none}
 #c{position:fixed;inset:0;display:block;touch-action:none}
@@ -179,6 +180,23 @@ body.dark #contextMenu .ctx-danger:not(:disabled){color:#ff8585}
 #updateProgress{width:100%;margin:8px 0}#updateBtn.has-update::after{position:absolute;content:'';width:9px;height:9px;background:#27a46b;right:4px;top:4px;border:2px solid var(--panel);border-radius:50%}
 #updateBtn.has-update{color:var(--accent)}
 @media(max-width:1050px){#tizaPanel,#updatePanel{top:130px}}@media(max-width:650px){#tizaPanel,#updatePanel{top:145px;max-height:66vh}}
+
+/* Trazo visual identity: keep document content colors untouched. */
+#brandHome{display:flex;align-items:center;gap:5px;border:0;background:transparent;color:var(--text);padding:2px 7px 2px 3px;border-radius:8px;cursor:pointer;flex:none}
+#brandHome:hover{background:var(--hover)}
+#brandHome img{width:36px;height:36px;display:block}
+#brandHome span{font-size:18px;font-weight:750;letter-spacing:-.7px;max-width:125px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brand-lockup{display:flex;gap:8px;align-items:center;padding:4px 0 10px}
+.brand-lockup img{width:45px;height:45px;flex:none}.brand-lockup b{font-size:22px;letter-spacing:-.8px;display:block}.brand-lockup small{color:var(--muted)}
+.ai-path{font-size:11px;line-height:1.4;color:var(--muted);user-select:text;overflow-wrap:anywhere;margin:5px 0 12px!important}
+#localAiConfig{border:1px solid var(--border);padding:10px;border-radius:9px;margin:10px 0}
+#localAiDiagnostic:not(:empty){border-left:3px solid var(--accent);padding:7px;background:var(--hover);font-size:12px}
+#localAiApply{width:100%;margin-top:7px}
+.bt:disabled{opacity:.45;cursor:not-allowed}
+#aiTizaBtn{color:var(--accent);font-size:21px}#aiTizaBtn.active{color:white}
+@media(max-width:1250px) and (min-width:1051px){#topLeft #boardName{width:150px}#brandHome span{max-width:72px}#topRight .tb{width:33px}}
+@media(max-width:1050px){#brandHome span{max-width:85px}#topLeft #boardName{width:min(180px,32vw)}}
+@media(max-width:650px){#brandHome span{display:none}#brandHome img{width:31px;height:31px}#brandHome{padding:2px}#topLeft #boardName{width:min(135px,28vw)}#saveState{min-width:44px;font-size:10px}}
 </style>
 </head>
 <body>
@@ -205,6 +223,7 @@ body.dark #contextMenu .ctx-danger:not(:disabled){color:#ff8585}
 </div>
 
 <div id="topLeft" class="float ui">
+  <button id="brandHome" title="Acerca de Trazo" aria-label="Acerca de Trazo"><img src="brand/logo.svg" alt=""><span data-brand-name>Trazo</span></button><div class="sep"></div>
   <button class="tb" id="menuBtn" title="Tableros">☰</button>
   <input id="boardName" value="" title="Nombre del tablero">
   <span id="saveState" role="status" aria-live="polite"></span>
@@ -260,6 +279,7 @@ body.dark #contextMenu .ctx-danger:not(:disabled){color:#ff8585}
 </div>
 
 <div id="sidebar" class="float">
+  <div class="brand-lockup"><img src="brand/logo.svg" alt=""><div><b data-brand-name>Trazo</b><small>Crea, enseña y conecta ideas.</small></div></div>
   <h3>Mis tableros <button class="tb" id="sideClose">✕</button></h3>
   <button class="bt" id="newBoard">＋ Nuevo tablero</button>
   <input id="librarySearch" placeholder="Buscar tableros, carpetas, etiquetas…" aria-label="Buscar en biblioteca">
@@ -284,7 +304,7 @@ body.dark #contextMenu .ctx-danger:not(:disabled){color:#ff8585}
   <div class="btns"><button class="bt on" id="tizaGenerate">Generar borrador</button><button class="bt" id="tizaCancel" disabled>Cancelar generación</button></div>
   <div id="tizaPreview" hidden><h4 id="tizaPreviewTitle"></h4><ol id="tizaPreviewNodes"></ol><p><small>Revisa el contenido antes de incorporarlo. La IA puede cometer errores.</small></p><button class="bt on" id="tizaInsert">Insertar como objetos editables</button></div>
 </div>
-<div id="updatePanel" class="float ui" aria-label="Actualizaciones de Pizarra Local">
+<div id="updatePanel" class="float ui" aria-label="Actualizaciones de Trazo">
   <div class="btns" style="justify-content:space-between;align-items:center"><h3>Actualizaciones</h3><button class="tb" id="updateClose" aria-label="Cerrar actualizaciones">✕</button></div>
   <p id="updateCurrent"></p><p id="updateStatus" role="status" aria-live="polite"></p>
   <progress id="updateProgress" max="100" value="0" hidden></progress>
@@ -447,9 +467,9 @@ const Store = {
     this.db=await new Promise((res,rej)=>{
       const r=indexedDB.open('pizarra-local',2);
       r.onupgradeneeded=()=>{const db=r.result;if(!db.objectStoreNames.contains('boards'))db.createObjectStore('boards',{keyPath:'id'});if(!db.objectStoreNames.contains('versions'))db.createObjectStore('versions',{keyPath:'id'}).createIndex('boardId','boardId');};
-      r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);r.onblocked=()=>rej(Error('Cierra otras ventanas de Pizarra Local para actualizar el almacenamiento'));
+      r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);r.onblocked=()=>rej(Error('Cierra otras ventanas de Trazo para actualizar el almacenamiento'));
     });
-    this.db.onversionchange=()=>{this.db.close();toast('Vuelve a abrir Pizarra Local');};
+    this.db.onversionchange=()=>{this.db.close();toast('Vuelve a abrir Trazo');};
     if(!localStorage.getItem('pizarra-migrated-v2')){
       const legacy=JSON.parse(localStorage.getItem('pizarra-boards')||'[]');for(const b of legacy)if(!await this.get(b.id))await this.put(b);
       localStorage.setItem('pizarra-migrated-v2','1');
@@ -2777,7 +2797,7 @@ async function openBoard(id){
 }
 function welcomeItems() {
   const T = [];
-  const f = mk('frame', {x: -60, y: -80, w: 1380, h: 700, title: '👋 Bienvenido a tu pizarra local'}); T.push(f);
+  const f = mk('frame', {x: -60, y: -80, w: 1380, h: 700, title: '👋 Bienvenido a Trazo'}); T.push(f);
   const notes = [
     ['¡Hola! 👋\nDoble clic en cualquier nota para editarla', '#fff9b1'],
     ['Pulsa N para crear notas, R formas, T texto, P lápiz', '#d5f692'],

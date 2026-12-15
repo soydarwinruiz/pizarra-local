@@ -55,7 +55,7 @@ async function readBody(req){
 }
 function createLanService({interfaces=listInterfaces,guestDir=path.join(__dirname,'guest'),now=Date.now}={}){
   let current=null,starting=false;
-  const publicFiles=new Map([['/',['index.html','text/html; charset=utf-8']],['/guest.js',['guest.js','application/javascript; charset=utf-8']],['/guest.css',['guest.css','text/css; charset=utf-8']]]);
+  const publicFiles=new Map([['/',['index.html','text/html; charset=utf-8']],['/guest.js',['guest.js','application/javascript; charset=utf-8']],['/guest.css',['guest.css','text/css; charset=utf-8']],['/logo.svg',['logo.svg','image/svg+xml']]]);
   const active=id=>!!current&&current.id===id&&!current.closed;
   const requireSession=id=>{if(!active(id))throw Error('La sala ya no está activa');return current;};
   function status(id){
@@ -122,7 +122,7 @@ function createLanService({interfaces=listInterfaces,guestDir=path.join(__dirnam
     let s=null;
     try{
       const files=new Map([...publicFiles].map(([route,[file,type]])=>[route,{type,data:fs.readFileSync(path.join(guestDir,file))}]));
-      s={id:crypto.randomUUID(),token:crypto.randomBytes(24).toString('hex'),address,netmask:iface.netmask,title:cleanText(title,120)||'Pizarra Local',allowNotes:allowNotes===true,expires:now()+SESSION_MS,revision:0,frame:null,files,notes:[],clients:new Map(),rates:new Map(),closed:false};
+      s={id:crypto.randomUUID(),token:crypto.randomBytes(24).toString('hex'),address,netmask:iface.netmask,title:cleanText(title,120)||'Trazo',allowNotes:allowNotes===true,expires:now()+SESSION_MS,revision:0,frame:null,files,notes:[],clients:new Map(),rates:new Map(),closed:false};
       const server=http.createServer({requestTimeout:10000,headersTimeout:8000,maxHeaderSize:8192},(req,res)=>{
         handle(s,req,res).catch(err=>{if(!res.headersSent&&!res.destroyed)json(res,err.status||400,{error:err.status?err.message:'Solicitud no válida'});else res.destroy();});
       });

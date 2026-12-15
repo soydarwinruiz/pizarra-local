@@ -67,3 +67,11 @@ test('descarga completa: se verifica y rechaza una respuesta alterada',async t=>
   const verified=await good.verified();assert.deepEqual(fs.readFileSync(verified.file),data);
   corrupted=true;const bad=make();await bad.check();assert.equal((await bad.download()).phase,'error');await assert.rejects(bad.verified());
 });
+
+test('actualizador reconoce Trazo y conserva compatibilidad con Pizarra Local',()=>{
+  const r=release('1.8.0'),a={...r.assets[0],name:'Trazo.Setup.1.8.0.exe',browser_download_url:base+'v1.8.0/Trazo.Setup.1.8.0.exe'};
+  r.assets.unshift(a);assert.equal(pickRelease([r],'1.7.0',false).name,a.name);
+  const p=release('1.8.0',true),pa={...p.assets[0],name:'Trazo-1.8.0-portable.exe',browser_download_url:base+'v1.8.0/Trazo-1.8.0-portable.exe'};
+  p.assets.unshift(pa);assert.equal(pickRelease([p],'1.7.0',true).name,pa.name);
+  assert.equal(pickRelease([release('1.8.0')],'1.7.0',false).name,'Pizarra.Local.Setup.1.8.0.exe');
+});

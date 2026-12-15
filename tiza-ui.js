@@ -3,9 +3,9 @@
 const aiApi=window.PizarraAI,updateApi=window.PizarraUpdates;
 let tizaJob=null,tizaResult=null,tizaConnected=false,tizaStatusEpoch=0,localAiChoosing=false,localAiScan=null;
 function appDisplayName(){try{return localStorage.getItem('pizarra-display-name')||'Trazo';}catch{return 'Trazo';}}
-function refreshAppDisplayName(){document.title=S.board?(S.board.name+' · '+appDisplayName()):appDisplayName();}
+function refreshAppDisplayName(){const name=appDisplayName();document.title=S.board?(S.board.name+' · '+name):name;document.querySelectorAll('[data-brand-name]').forEach(el=>el.textContent=name);$('#brandHome').title='Acerca de '+name;$('#brandHome').setAttribute('aria-label','Acerca de '+name);}
 async function changeAppDisplayName(){if(S.presenting)return;closeMenus();const value=await askText('Nombre visible de la aplicación',appDisplayName());if(value===null)return;const name=value.trim().slice(0,45);if(!name){toast('Escribe un nombre');return;}try{localStorage.setItem('pizarra-display-name',name);refreshAppDisplayName();toast('Nombre visible actualizado');}catch(e){toast('No se pudo guardar el nombre');}}
-function showAppAbout(){closeMenus();const modal=$('#modal');modal.replaceChildren();const title=document.createElement('h2');title.textContent=appDisplayName();const p=document.createElement('p');p.textContent='Pizarra infinita local · Los tableros permanecen en este equipo. Identificador de instalación: Pizarra Local.';const version=document.createElement('p');version.textContent='Edición de escritorio';if(updateApi)updateApi.info().then(s=>{version.textContent='Versión '+s.current;}).catch(()=>{});const buttons=document.createElement('div');buttons.className='btns';for(const [text,fn] of [['Cambiar nombre',()=>{closeModal();changeAppDisplayName();}],['Cerrar',closeModal]]){const b=document.createElement('button');b.className='bt';b.textContent=text;b.onclick=fn;buttons.append(b);}modal.append(title,p,version,buttons);$('#modalBg').classList.add('open');}
+function showAppAbout(){closeMenus();const modal=$('#modal');modal.replaceChildren();const title=document.createElement('h2');title.textContent=appDisplayName();const mark=document.createElement('img');mark.src='brand/logo.svg';mark.alt='';mark.width=72;mark.height=72;const p=document.createElement('p');p.textContent='Crea, enseña y conecta ideas. Pizarra infinita local. Tus tableros permanecen en este equipo.';const version=document.createElement('p');version.textContent='Edición de escritorio';if(updateApi)updateApi.info().then(s=>{version.textContent='Versión '+s.current;}).catch(()=>{});const buttons=document.createElement('div');buttons.className='btns';for(const [text,fn] of [['Cambiar nombre',()=>{closeModal();changeAppDisplayName();}],['Cerrar',closeModal]]){const b=document.createElement('button');b.className='bt';b.textContent=text;b.onclick=fn;buttons.append(b);}modal.append(mark,title,p,version,buttons);$('#modalBg').classList.add('open');}
 function tizaMessage(text){$('#tizaStatus').textContent=text;}
 function tizaControls(){
   $('#tizaGenerate').disabled=!aiApi||!tizaConnected||!!tizaJob||localAiChoosing||!S.board||!$('#tizaTopic').value.trim();
@@ -144,6 +144,7 @@ $('#tizaTopic').oninput=tizaControls;
 $('#tizaGenerate').onclick=generateTiza;
 $('#tizaCancel').onclick=()=>cancelTizaGeneration();
 $('#tizaInsert').onclick=insertTizaResource;
+$('#brandHome').onclick=showAppAbout;
 tizaControls();refreshAppDisplayName();
 
 let updateState=null,updateBusy=false,lastNotified='';

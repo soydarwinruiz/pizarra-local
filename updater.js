@@ -19,11 +19,13 @@ function pickRelease(list,current,portable){
     if(!r||r.draft||compare(r.tag_name,current)!==1||!Array.isArray(r.assets))continue;
     const version=parseVersion(r.tag_name).join('.'),tag='v'+version;
     if(r.tag_name!==tag)continue;
-    const name=portable?'PizarraLocal-'+version+'-portable.exe':'Pizarra.Local.Setup.'+version+'.exe';
-    const url=PAGE+'/download/'+tag+'/'+name;
-    const a=r.assets.find(x=>x&&x.name===name&&x.browser_download_url===url&&Number.isSafeInteger(x.size)&&x.size>0&&x.size<=1024*1024*1024&&typeof x.digest==='string'&&/^sha256:[a-f0-9]{64}$/i.test(x.digest));
-    if(!a)continue;
-    candidates.push({version,tag,name,url,size:a.size,sha:a.digest.slice(7).toLowerCase(),prerelease:!!r.prerelease,page:PAGE+'/tag/'+tag});
+    const names=portable?['Trazo-'+version+'-portable.exe','PizarraLocal-'+version+'-portable.exe']:['Trazo.Setup.'+version+'.exe','Pizarra.Local.Setup.'+version+'.exe'];
+    for(const name of names){
+      const url=PAGE+'/download/'+tag+'/'+name;
+      const a=r.assets.find(x=>x&&x.name===name&&x.browser_download_url===url&&Number.isSafeInteger(x.size)&&x.size>0&&x.size<=1024*1024*1024&&typeof x.digest==='string'&&/^sha256:[a-f0-9]{64}$/i.test(x.digest));
+      if(!a)continue;
+      candidates.push({version,tag,name,url,size:a.size,sha:a.digest.slice(7).toLowerCase(),prerelease:!!r.prerelease,page:PAGE+'/tag/'+tag});break;
+    }
   }
   candidates.sort((a,b)=>compare(b.version,a.version));return candidates[0]||null;
 }

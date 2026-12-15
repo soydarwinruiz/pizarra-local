@@ -66,7 +66,7 @@ async function lanTick(epoch){
   const id=lanSession.id,owner=lanOwner;
   try{
     const data=lanPreview();
-    const title=owner.name||'Pizarra Local';
+    const title=owner.name||'Trazo';
     if(data!==lanLastFrame||lanSession.title!==title){
       await lanApi.publish(id,data,title);
       if(epoch!==lanEpoch||S.board!==owner)return;lanLastFrame=data;
@@ -236,7 +236,7 @@ async function importSavedTemplate(file){
   templateBusy=true;
   try{
     if(file.size>TEMPLATE_BYTES)throw Error('La plantilla supera 40 MB');
-    const data=JSON.parse(await file.text());if(data.app!=='pizarra-local-template')throw Error('Este archivo no es una plantilla de Pizarra Local');
+    const data=JSON.parse(await file.text());if(data.app!=='pizarra-local-template')throw Error('Este archivo no es una plantilla de Trazo');
     if((await templateAll()).length>=TEMPLATE_MAX)throw Error('El banco admite hasta 100 plantillas');
     const tpl=cleanTemplate(data);await templateWrite(st=>st.add(tpl));toast('Plantilla importada');
   }catch(e){toast('No se pudo importar: '+e.message);}

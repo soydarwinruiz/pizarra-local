@@ -1,10 +1,10 @@
 {
   "name": "pizarra-local",
-  "productName": "Pizarra Local",
-  "version": "1.7.0",
-  "description": "Pizarra infinita colaborativa 100% local (estilo Miro)",
+  "productName": "Trazo",
+  "version": "1.8.0",
+  "description": "Trazo — pizarra infinita local para crear, enseñar y conectar ideas",
   "main": "main.js",
-  "author": "Pizarra Local",
+  "author": "Trazo",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
@@ -20,7 +20,7 @@
   },
   "build": {
     "appId": "local.pizarra.app",
-    "productName": "Pizarra Local",
+    "productName": "Trazo",
     "files": [
       "index.html",
       "main.js",
@@ -35,7 +35,8 @@
       "tiza-client.js",
       "updater.js",
       "tiza-ui.js",
-      "local-ai.js"
+      "local-ai.js",
+      "brand/**/*"
     ],
     "icon": "icon.png",
     "directories": {
@@ -50,10 +51,11 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "shortcutName": "Pizarra Local"
+      "shortcutName": "Trazo",
+      "artifactName": "Trazo.Setup.${version}.exe"
     },
     "portable": {
-      "artifactName": "PizarraLocal-${version}-portable.exe"
+      "artifactName": "Trazo-${version}-portable.exe"
     },
     "mac": {
       "target": [
@@ -73,7 +75,7 @@
         "deb"
       ],
       "category": "Office",
-      "maintainer": "Pizarra Local"
+      "maintainer": "Trazo"
     },
     "publish": null
   }

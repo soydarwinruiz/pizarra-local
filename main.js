@@ -1,4 +1,4 @@
-// Pizarra Local — envoltorio de escritorio (Electron)
+// Trazo — envoltorio de escritorio (Electron)
 const {app, BrowserWindow, Menu, shell, dialog, ipcMain, net} = require('electron');
 const path = require('path');
 const {pathToFileURL}=require('node:url');
@@ -6,6 +6,14 @@ const {createLanService}=require('./lan.js');
 const {createLocalAI}=require('./local-ai.js');
 const {createUpdater}=require('./updater.js');
 const fs=require('node:fs');
+// Preserve the exact data/profile identity of installed Pizarra Local versions.
+const legacyData=path.join(app.getPath('appData'),'Pizarra Local');
+const alternateData=path.join(app.getPath('appData'),'pizarra-local');
+const profile=fs.existsSync(legacyData)?legacyData:fs.existsSync(alternateData)?alternateData:legacyData;
+fs.mkdirSync(profile,{recursive:true});
+app.setPath('userData',profile);
+app.setPath('sessionData',profile);
+if(process.platform==='win32')app.setAppUserModelId('local.pizarra.app');
 const localAI=createLocalAI({configDir:app.getPath('userData')});
 let aiChoosing=false,aiConfiguring=false;
 const portable=!!process.env.PORTABLE_EXECUTABLE_DIR;
@@ -97,7 +105,7 @@ const updateHandlers={
     installBusy=true;
     try{
       const {asset,file}=await updater.verified();
-      const result=await dialog.showMessageBox(win,{type:'question',buttons:['Ahora no','Instalar y cerrar Pizarra'],defaultId:0,cancelId:0,message:'Instalar Pizarra Local '+asset.version+'?',detail:'El archivo coincide con el tamaño y SHA-256 publicados en el repositorio oficial. Pizarra guardará el tablero y cerrará la sala Wi-Fi. El instalador puede mostrar una advertencia de Windows porque no tiene firma de código.'});
+      const result=await dialog.showMessageBox(win,{type:'question',buttons:['Ahora no','Instalar y cerrar Pizarra'],defaultId:0,cancelId:0,message:'Instalar Trazo '+asset.version+'?',detail:'El archivo coincide con el tamaño y SHA-256 publicados en el repositorio oficial. Pizarra guardará el tablero y cerrará la sala Wi-Fi. El instalador puede mostrar una advertencia de Windows porque no tiene firma de código.'});
       if(result.response!==1)return {ok:false,cancelled:true};
       if(!await win.webContents.executeJavaScript('typeof prepareClose === "function" && prepareClose()'))throw Error('No se pudo confirmar el guardado. Exporta una copia antes de volver a intentar.');
       await localAI.stop();await lan.stop();
@@ -187,7 +195,7 @@ function createWindow() {
 
 const isMac = process.platform === 'darwin';
 const template = [
-  ...(isMac ? [{role: 'appMenu', label: 'Pizarra Local'}] : []),
+  ...(isMac ? [{role: 'appMenu', label: 'Trazo'}] : []),
   {
     label: 'Archivo',
     submenu: [

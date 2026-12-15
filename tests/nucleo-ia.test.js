@@ -8,7 +8,7 @@ test('dos clientes comparten una instancia, cola, cancelación y mantenimiento',
   let running=false,starts=0,parallel=0,max=0;const seen=[];
   const manager={status:()=>({running,model:'test.gguf'}),stop:async()=>{running=false;},ensure:async()=>{if(!running){running=true;starts++;}return {};},request:async(_s,b,signal)=>{
     parallel++;max=Math.max(max,parallel);seen.push(b.messages[0].content);await wait(80);parallel--;signal.throwIfAborted();
-    return new Response(JSON.stringify({choices:[{message:{content:'{}'}}]}));
+    return b.stream?new Response('data: {"choices":[{"delta":{"content":"{}"}}]}\n\ndata: [DONE]\n\n'):new Response(JSON.stringify({choices:[{message:{content:'{}'}}]}));
   }};
   const broker=createBroker({root,key,manager,idleMs:5000});await broker.listen();
   t.after(async()=>{await broker.shutdown();await fs.rm(root,{recursive:true,force:true});});
@@ -19,6 +19,9 @@ test('dos clientes comparten una instancia, cola, cancelación y mantenimiento',
   assert.equal((await a.status()).running,true);
   const forged=await fetch('http://127.0.0.1:'+portFor(root)+'/status');assert.equal(forged.status,401);
   const c=new AbortController(),first=a.chat(sel,chat('larga')),queued=b.chat(sel,chat('cancelada'),c.signal);await wait(15);c.abort();await assert.rejects(queued);await (await first).json();
+  const stream=await a.chat(sel,{...chat('SSE'),stream:true});const events=await stream.text();assert.match(events,/nucleo/);assert.match(events,/\[DONE\]/);
+  const inFlight=a.chat(sel,chat('ocupada'));for(let k=0;k<30;k++){if((await b.status()).busy)break;await wait(5);}
+  await assert.rejects(b.withMaintenance(async()=>{}),/utilizada/);await (await inFlight).json();
   await a.withMaintenance(async()=>{assert.equal((await b.status()).maintenance,true);const r=await b.chat(sel,chat('bloqueada'));assert.equal(r.status,409);});
   assert.equal((await a.status()).maintenance,false);assert.equal((await a.status()).running,false);
   assert.throws(()=>validChat({messages:[{role:'tool',content:'x'}]}));

@@ -101,7 +101,10 @@ function createEngineManager(root,{spawnImpl=spawn,fetchImpl=fetch,portImpl=free
       const until=Date.now()+240000;
       while(Date.now()<until){
         signal.throwIfAborted();if(s.done)throw Error(/FALTA_DLL/.test(s.log)?'Faltan bibliotecas Microsoft Visual C++ Redistributable.':'No arrancó el motor: '+s.log.slice(-280));
-        try{const r=await fetchImpl(s.url+'/v1/models',{headers:{Authorization:'Bearer '+token},signal:AbortSignal.any([signal,AbortSignal.timeout(2000)]),redirect:'error'});if(r.ok){const d=await r.json();if(Array.isArray(d.data)&&d.data.length&&!s.done)return s;}}catch(e){signal.throwIfAborted();}
+        try{
+          const opts=()=>({headers:{Authorization:'Bearer '+token},signal:AbortSignal.any([signal,AbortSignal.timeout(2000)]),redirect:'error'});
+          const h=await fetchImpl(s.url+'/health',opts());if(h.ok){await h.body?.cancel();const r=await fetchImpl(s.url+'/v1/models',opts());if(r.ok){const d=await r.json();if(Array.isArray(d.data)&&d.data.length&&!s.done)return s;}else await r.body?.cancel();}else await h.body?.cancel();
+        }catch(e){signal.throwIfAborted();}
         await wait(500);
       }throw Error('El modelo no terminó de cargar. Comprueba la memoria disponible.');
     }catch(e){await stop();throw e;}
@@ -173,8 +176,11 @@ function createBroker({root,key,port=portFor(root),idleMs=IDLE,manager=null}){
       json(res,200,{ok:true});schedule();return;
     }
     if(u.pathname==='/idle-stop'){
-      if(active||queue.length||maintenance){json(res,200,{ok:true,stopped:false});return;}
-      json(res,200,{ok:true,stopped:true});setTimeout(()=>shutdown().catch(()=>schedule()),50);return;
+      if(active||queue.length||maintenance||stopping){json(res,200,{ok:true,stopped:false});return;}
+      clearTimeout(idle);stopping=manager.stop();
+      try{await stopping;closed=true;json(res,200,{ok:true,stopped:true});setTimeout(()=>{server.close();server.closeAllConnections?.();},100);}
+      catch(e){json(res,409,{error:e.message});}finally{stopping=null;if(!closed)schedule();}
+      return;
     }
     if(u.pathname!=='/chat'){json(res,404,{error:'Ruta no válida.'});return;}
     if(maintenance){json(res,409,{error:'Otra aplicación está actualizando los archivos de IA.'});return;}
@@ -234,7 +240,12 @@ function createClient({root,execPath=process.execPath,launch=null}){
     return parse(await send('/status',key,undefined,AbortSignal.timeout(3000)));
   }
   async function chat(selection,body,signal){const key=await ensure(signal);return send('/chat',key,{selection,chat:body},signal);}
-  async function stopIfIdle(){const key=await secret(root,false);if(!key||!await probe(key))return {stopped:false};return parse(await send('/idle-stop',key,{},AbortSignal.timeout(5000)));}
+  async function stopIfIdle(){
+    const key=await secret(root,false);if(!key||!await probe(key))return {stopped:false};
+    const r=await parse(await send('/idle-stop',key,{},AbortSignal.timeout(12000)));if(!r.stopped)return r;
+    const until=Date.now()+5000;while(Date.now()<until){if(!await probe(key))return r;await wait(100);}
+    throw Error('No se pudo confirmar que el núcleo terminó.');
+  }
   async function withMaintenance(fn){
     const key=await ensure(),{lease}=await parse(await send('/maintenance/start',key,{},AbortSignal.timeout(15000)));
     let lost=null;const ctl=new AbortController();const timer=setInterval(()=>{send('/maintenance/renew',key,{lease},AbortSignal.timeout(5000)).then(parse).catch(e=>{lost=e;ctl.abort();});},15000);

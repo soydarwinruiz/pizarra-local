@@ -1,3 +1,15 @@
+# Trazo (Pizarra Local 1.7.0) · IA independiente
+
+## Reutilizar un modelo instalado
+
+En Windows, abre el icono ✦, **Buscar carpeta de IA…** y selecciona la carpeta raíz que contiene el ejecutable llama-server.exe y un modelo .gguf. Si ya instalaste la IA en Tiza, normalmente es `%APPDATA%\Planeador Docente\ia-local` (no es necesario abrir Tiza). Se buscan los archivos en las subcarpetas hasta cuatro niveles. Elige el motor y modelo y autoriza su uso; usa solo archivos de confianza. No se descarga, copia, mueve ni borra ningún modelo. El programa inicia su propio servidor llama.cpp en 127.0.0.1, con una clave aleatoria y una solicitud a la vez, y lo apaga al cerrar o tras cinco minutos sin uso. Se conserva la selección en la carpeta de datos de la pizarra. Se requiere un motor compatible con las opciones de llama.cpp b12815 y un modelo de chat GGUF; no basta un ZIP o un modelo suelto sin motor. Si Tiza también tiene el modelo cargado, puede consumirse memoria adicional: cierra Tiza si es necesario. La detección verifica la estructura y cambios de archivos, no certifica la autenticidad del ejecutable seleccionado.
+
+## Nombre visible
+
+Trazo es el nombre visible inicial propuesto. Cámbialo desde Ayuda → Nombre visible de la aplicación; se guarda en este equipo. El identificador de instalación, el nombre de los ejecutables, el repositorio de actualizaciones y las bases de datos conservan los nombres anteriores para no romper las actualizaciones ni desplazar los tableros. El nombre completo del instalador y del acceso directo se mantiene hasta confirmar una marca definitiva.
+
+---
+
 # Pizarra Local 1.6.0 · IA de Tiza y actualizaciones
 
 ## Usar la IA que ya tienes instalada en Tiza

@@ -1,12 +1,19 @@
-/* IA compartida de Tiza y actualizaciones oficiales. */
+/* IA local independiente, nombre visible y actualizaciones oficiales. */
 'use strict';
 const aiApi=window.PizarraAI,updateApi=window.PizarraUpdates;
-let tizaJob=null,tizaResult=null,tizaConnected=false,tizaStatusEpoch=0;
+let tizaJob=null,tizaResult=null,tizaConnected=false,tizaStatusEpoch=0,localAiChoosing=false,localAiScan=null;
+function appDisplayName(){try{return localStorage.getItem('pizarra-display-name')||'Trazo';}catch{return 'Trazo';}}
+function refreshAppDisplayName(){document.title=S.board?(S.board.name+' · '+appDisplayName()):appDisplayName();}
+async function changeAppDisplayName(){if(S.presenting)return;closeMenus();const value=await askText('Nombre visible de la aplicación',appDisplayName());if(value===null)return;const name=value.trim().slice(0,45);if(!name){toast('Escribe un nombre');return;}try{localStorage.setItem('pizarra-display-name',name);refreshAppDisplayName();toast('Nombre visible actualizado');}catch(e){toast('No se pudo guardar el nombre');}}
+function showAppAbout(){closeMenus();const modal=$('#modal');modal.replaceChildren();const title=document.createElement('h2');title.textContent=appDisplayName();const p=document.createElement('p');p.textContent='Pizarra infinita local · Los tableros permanecen en este equipo. Identificador de instalación: Pizarra Local.';const version=document.createElement('p');version.textContent='Edición de escritorio';if(updateApi)updateApi.info().then(s=>{version.textContent='Versión '+s.current;}).catch(()=>{});const buttons=document.createElement('div');buttons.className='btns';for(const [text,fn] of [['Cambiar nombre',()=>{closeModal();changeAppDisplayName();}],['Cerrar',closeModal]]){const b=document.createElement('button');b.className='bt';b.textContent=text;b.onclick=fn;buttons.append(b);}modal.append(title,p,version,buttons);$('#modalBg').classList.add('open');}
 function tizaMessage(text){$('#tizaStatus').textContent=text;}
 function tizaControls(){
-  $('#tizaGenerate').disabled=!aiApi||!tizaConnected||!!tizaJob||!S.board||!$('#tizaTopic').value.trim();
+  $('#tizaGenerate').disabled=!aiApi||!tizaConnected||!!tizaJob||localAiChoosing||!S.board||!$('#tizaTopic').value.trim();
   $('#tizaCancel').disabled=!tizaJob;
-  $('#tizaConnect').disabled=!aiApi||!!tizaJob;
+  $('#tizaConnect').disabled=!aiApi||!!tizaJob||localAiChoosing;
+  $('#localAiBrowse').disabled=!aiApi||!!tizaJob||localAiChoosing;
+  $('#localAiStop').disabled=!aiApi||localAiChoosing;
+  $('#localAiApply').disabled=localAiChoosing||!!tizaJob||!localAiScan?.engines.length||!localAiScan?.models.length;
   $('#tizaMode').disabled=!!tizaJob;$('#tizaTopic').disabled=!!tizaJob;
   $('#tizaPreview').hidden=!tizaResult;
   $('#tizaInsert').disabled=!tizaResult||tizaResult.owner!==S.board||!!tizaJob;
@@ -14,12 +21,13 @@ function tizaControls(){
 async function checkTiza(){
   if(tizaJob)return;
   const epoch=++tizaStatusEpoch;
-  if(!aiApi){tizaConnected=false;tizaMessage('La conexión con Tiza está disponible en Pizarra Local de escritorio.');tizaControls();return;}
-  tizaConnected=false;tizaMessage('Comprobando la IA local de Tiza…');tizaControls();
+  if(!aiApi){tizaConnected=false;tizaMessage('La IA local está disponible en la aplicación de escritorio.');tizaControls();return;}
+  tizaConnected=false;tizaMessage('Comprobando los archivos de la IA local…');tizaControls();
   try{
     const state=await aiApi.status();if(epoch!==tizaStatusEpoch||tizaJob)return;
     tizaConnected=state.ok&&state.installed&&!state.busy;
-    tizaMessage(state.ok?(state.installed?(state.busy?'IA de Tiza ocupada. Vuelve a comprobar la conexión.':'Conectado · '+state.model+' · sin Internet'):'Instala el modelo local desde Tiza.'):(state.error||'No se pudo conectar.'));
+    $('#localAiFolder').textContent=state.folder||'No has seleccionado una carpeta.';
+    tizaMessage(state.ok?(state.busy?'IA ocupada. Comprueba de nuevo.':(state.running?'Motor en ejecución · ':'Archivos listos · ')+state.model+' · sin Internet'):(state.error||'Selecciona la carpeta de IA.'));
   }catch(e){if(epoch===tizaStatusEpoch){tizaConnected=false;tizaMessage(e.message);}}
   tizaControls();
 }
@@ -45,7 +53,7 @@ async function generateTiza(){
   if(tizaJob||!aiApi||!S.board||!tizaConnected||switchingBoard||libraryBusy||S.presenting)return;
   const mode=$('#tizaMode').value,topic=$('#tizaTopic').value.trim();if(!topic)return;
   const owner=S.board,job={owner,cancelled:false};tizaJob=job;tizaResult=null;tizaControls();
-  tizaMessage('Tiza está generando el borrador. El modelo puede tardar varios minutos. Puedes cancelar.');
+  tizaMessage('Iniciando o utilizando el motor local. La generación puede tardar varios minutos. Puedes cancelar.');
   try{
     const raw=await aiApi.generate(mode,topic);
     if(tizaJob!==job||job.cancelled||S.board!==owner)return;
@@ -80,11 +88,37 @@ function insertTizaResource(){
 $('#aiTizaBtn').onclick=openTizaPanel;
 $('#tizaClose').onclick=()=>$('#tizaPanel').classList.remove('open');
 $('#tizaConnect').onclick=checkTiza;
+$('#localAiBrowse').onclick=async()=>{
+  if(localAiChoosing||tizaJob||!aiApi)return;
+  localAiChoosing=true;tizaControls();
+  try{
+    const scan=await aiApi.choose();if(!scan)return;
+    localAiScan=scan;$('#localAiConfig').hidden=false;$('#localAiFolder').textContent=scan.root;
+    for(const [id,entries] of [['localAiEngine',scan.engines],['localAiModel',scan.models]]){
+      const select=$('#'+id);select.replaceChildren();
+      for(const item of entries){const opt=document.createElement('option');opt.value=String(item.index);opt.textContent=item.label+(item.bytes?' · '+(item.bytes/1073741824).toFixed(2)+' GB':'');select.append(opt);}
+    }
+    tizaMessage(scan.engines.length&&scan.models.length?'Selecciona el motor y el modelo.':(!scan.engines.length?'No se encontró llama-server. Selecciona la carpeta raíz de la IA, no solo archivos.':'No se encontró un modelo GGUF válido.')+(scan.limited?' Búsqueda limitada: elige una carpeta más específica.':''));
+  }catch(e){tizaMessage('No se pudo buscar: '+e.message);}
+  finally{localAiChoosing=false;tizaControls();}
+};
+$('#localAiApply').onclick=async()=>{
+  if(localAiChoosing||tizaJob||!localAiScan)return;
+  localAiChoosing=true;tizaControls();
+  try{
+    const state=await aiApi.configure(Number($('#localAiEngine').value),Number($('#localAiModel').value));
+    if(state){localAiScan=null;$('#localAiConfig').hidden=true;tizaResult=null;tizaConnected=state.ok&&state.installed&&!state.busy;$('#localAiFolder').textContent=state.folder;tizaMessage('Archivos autorizados · '+state.model+' · sin Internet');}
+  }catch(e){tizaMessage('No se pudo configurar: '+e.message);}
+  finally{localAiChoosing=false;tizaControls();}
+};
+$('#localAiStop').onclick=async()=>{
+  cancelTizaGeneration();try{await aiApi.stop();await checkTiza();}catch(e){tizaMessage(e.message);}
+};
 $('#tizaTopic').oninput=tizaControls;
 $('#tizaGenerate').onclick=generateTiza;
 $('#tizaCancel').onclick=()=>cancelTizaGeneration();
 $('#tizaInsert').onclick=insertTizaResource;
-tizaControls();
+tizaControls();refreshAppDisplayName();
 
 let updateState=null,updateBusy=false,lastNotified='';
 const releasePage='https://github.com/soydarwinruiz/pizarra-local/releases';

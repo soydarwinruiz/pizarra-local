@@ -1,3 +1,12 @@
+# Trazo 1.10.1 · Interfaz monocroma
+
+- Barra superior reorganizada en cinco grupos: edición, navegación/organización, aula/presentación, IA/intercambio y aplicación.
+- Iconos SVG de trazo redondeado de 1.8 px, mismo tamaño y un solo color según el modo claro u oscuro. Se elimina la mezcla de emoji, símbolos y colores en las barras principales.
+- Una sola fila de acciones, con desplazamiento horizontal en pantallas estrechas. Estados activos con fondo y borde, no con un color distinto de icono. El temporizador conserva su icono durante la cuenta regresiva; los avisos y contadores se mantienen.
+- Se conserva el núcleo IA compartido de 1.10.0, los tableros y el actualizador. Pruebas de estructura y de la barra en Electron.
+
+---
+
 # Trazo 1.10.0 · Núcleo IA compartido
 
 Trazo y Tiza 2.12 o posterior utilizan un único núcleo de IA independiente. Se inicia al generar, reutiliza el motor llama-server y el archivo GGUF ya instalados, atiende una solicitud a la vez y libera memoria después de cinco minutos sin uso. No se requiere abrir Tiza ni habilitar su permiso anterior. Los modelos y los tableros no se mueven ni se descargan de nuevo.

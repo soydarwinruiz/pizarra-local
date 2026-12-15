@@ -117,3 +117,23 @@ test('identidad Trazo completa, perfil anterior y actualizaciones de transición
   const png=fs.readFileSync(path.join(root,'icon.png'));assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
   assert.equal(png.readUInt32BE(16),512);assert.equal(png.readUInt32BE(20),512);
 });
+
+test('barra superior monocroma, agrupada y de una sola fila',()=>{
+  const html=read('index.html'),bar=html.slice(html.indexOf('<div id="topRight"'),html.indexOf('<div id="toolbar"'));
+  const ids=['undoBtn','redoBtn','searchBtn','layersBtn','commentsBtn','teachBtn','timerBtn','presentBtn','lanBtn','aiTizaBtn','exportBtn','themeBtn','updateBtn','settingsBtn','helpBtn'];
+  assert.equal((bar.match(/class="toolbar-group"/g)||[]).length,5);
+  for(const id of ids){
+    const button=bar.match(new RegExp('<button[^>]*id="'+id+'"[^>]*>[\\s\\S]*?<\\/button>'))?.[0];
+    assert.ok(button,id);
+    assert.match(button,/class="trazo-icon"/);
+    assert.match(button,/stroke="currentColor"/);
+    assert.match(button,/stroke-width="1\.8"/);
+    assert.match(button,/aria-label="/);
+    assert.doesNotMatch(button,/[\u{1F300}-\u{1FAFF}]/u);
+  }
+  assert.ok(html.includes('flex-wrap:nowrap'));
+  assert.ok(html.includes('overflow-x:auto'));
+  assert.ok(html.includes("$('#timerValue').textContent"));
+  assert.ok(!html.includes("b.textContent = '⏱'"));
+  assert.ok(html.includes("$('#themeBtn').setAttribute('aria-pressed'"));
+});

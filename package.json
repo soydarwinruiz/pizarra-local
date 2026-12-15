@@ -1,7 +1,7 @@
 {
   "name": "pizarra-local",
   "productName": "Pizarra Local",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Pizarra infinita colaborativa 100% local (estilo Miro)",
   "main": "main.js",
   "author": "Pizarra Local",
@@ -31,7 +31,10 @@
       "advanced.js",
       "preload.js",
       "lan.js",
-      "guest/**/*"
+      "guest/**/*",
+      "tiza-client.js",
+      "updater.js",
+      "tiza-ui.js"
     ],
     "icon": "icon.png",
     "directories": {

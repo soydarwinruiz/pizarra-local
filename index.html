@@ -169,6 +169,16 @@ body.dark #contextMenu .ctx-danger:not(:disabled){color:#ff8585}
 .tpl-bank-row .tpl-name{flex:1;min-width:0;overflow-wrap:anywhere}.tpl-bank-row small{display:block;color:var(--muted)}
 .tpl-bank-row .btns{justify-content:flex-end}
 @media(max-width:1050px){#lanPanel{top:130px}}@media(max-width:650px){#lanPanel{top:145px;max-height:66vh}.tpl-bank-row{flex-wrap:wrap}}
+
+#tizaPanel,#updatePanel{display:none;right:12px;top:80px;width:min(385px,94vw);max-height:78vh;overflow:auto;z-index:48;padding:14px}
+#tizaPanel.open,#updatePanel.open{display:block}#tizaPanel h3,#updatePanel h3{margin:0}#tizaPanel p,#updatePanel p{line-height:1.45;margin:8px 0;overflow-wrap:anywhere}
+#tizaPanel select,#tizaPanel textarea{width:100%;font:inherit;min-width:0;padding:8px;border:1px solid var(--border);border-radius:6px;background:var(--panel);color:var(--text);user-select:text}
+#tizaPanel textarea{resize:vertical;min-height:90px}#tizaPanel label{display:block;margin:10px 0}
+#tizaPreview{border:1px solid var(--border);border-radius:8px;padding:9px;margin-top:10px}
+#tizaPreview h4{margin:0 0 8px}#tizaPreview ol{margin:0;padding-left:20px;max-height:200px;overflow:auto}#tizaPreview li{padding:3px 0;overflow-wrap:anywhere}
+#updateProgress{width:100%;margin:8px 0}#updateBtn.has-update::after{position:absolute;content:'';width:9px;height:9px;background:#27a46b;right:4px;top:4px;border:2px solid var(--panel);border-radius:50%}
+#updateBtn.has-update{color:var(--accent)}
+@media(max-width:1050px){#tizaPanel,#updatePanel{top:130px}}@media(max-width:650px){#tizaPanel,#updatePanel{top:145px;max-height:66vh}}
 </style>
 </head>
 <body>
@@ -210,6 +220,8 @@ body.dark #contextMenu .ctx-danger:not(:disabled){color:#ff8585}
   <button class="tb" id="presentBtn" title="Presentar marcos">▶</button>
   <button class="tb" id="exportBtn" title="Exportar / importar">⤓</button>
   <button class="tb" id="themeBtn" title="Modo oscuro">🌓</button>
+  <button class="tb" id="aiTizaBtn" title="Generar recursos con la IA local de Tiza" aria-label="IA local de Tiza">✦</button>
+  <button class="tb" id="updateBtn" title="Buscar actualizaciones" aria-label="Actualizaciones">⇪</button>
   <button class="tb" id="lanBtn" title="Sala Wi-Fi (compartir con el aula)" aria-label="Sala Wi-Fi">📡</button>
   <button class="tb" id="layersBtn" title="Capas" aria-label="Capas">▤</button>
   <button class="tb" id="teachBtn" title="Herramientas educativas" aria-label="Herramientas educativas">🎓</button>
@@ -257,6 +269,23 @@ body.dark #contextMenu .ctx-danger:not(:disabled){color:#ff8585}
   <small style="color:var(--muted)">Todo se guarda automáticamente en este navegador (IndexedDB). Exporta a .json para hacer copias de seguridad o pasarlos a otro equipo.</small>
 </div>
 
+<div id="tizaPanel" class="float ui" aria-label="IA local de Tiza">
+  <div class="btns" style="justify-content:space-between;align-items:center"><h3>✦ IA local de Tiza</h3><button class="tb" id="tizaClose" aria-label="Cerrar panel IA">✕</button></div>
+  <p id="tizaStatus" role="status" aria-live="polite">Comprobando la conexión…</p>
+  <div class="btns"><button class="bt" id="tizaConnect">Comprobar conexión</button></div>
+  <p><small>Abre Tiza 2.10.1 o posterior, con su IA local instalada, y activa Ayuda → Compartir IA local con Pizarra Local. Solo se envía el tema escrito aquí, no el tablero ni información académica. Evita datos personales.</small></p>
+  <label>Recurso<select id="tizaMode"><option value="mindmap">Mapa mental</option><option value="flow">Diagrama de flujo</option><option value="activity">Actividad educativa</option><option value="lesson">Plan de clase</option></select></label>
+  <label>Tema y grado (opcional)<textarea id="tizaTopic" maxlength="1500" rows="4" placeholder="Ej. Ciclo del agua, grado quinto, con ejemplos cotidianos"></textarea></label>
+  <div class="btns"><button class="bt on" id="tizaGenerate">Generar borrador</button><button class="bt" id="tizaCancel" disabled>Cancelar generación</button></div>
+  <div id="tizaPreview" hidden><h4 id="tizaPreviewTitle"></h4><ol id="tizaPreviewNodes"></ol><p><small>Revisa el contenido antes de incorporarlo. La IA puede cometer errores.</small></p><button class="bt on" id="tizaInsert">Insertar como objetos editables</button></div>
+</div>
+<div id="updatePanel" class="float ui" aria-label="Actualizaciones de Pizarra Local">
+  <div class="btns" style="justify-content:space-between;align-items:center"><h3>Actualizaciones</h3><button class="tb" id="updateClose" aria-label="Cerrar actualizaciones">✕</button></div>
+  <p id="updateCurrent"></p><p id="updateStatus" role="status" aria-live="polite"></p>
+  <progress id="updateProgress" max="100" value="0" hidden></progress>
+  <div class="btns"><button class="bt" id="updateCheck">Buscar actualización</button><button class="bt on" id="updateDownload" hidden>Descargar</button><button class="bt" id="updateCancel" hidden>Cancelar descarga</button><button class="bt on" id="updateInstall" hidden>Instalar y cerrar</button><button class="bt" id="updatePage">Ver versiones en GitHub</button></div>
+  <p><small>Se consulta GitHub al abrir y periódicamente. Incluye las versiones preliminares numeradas del proyecto. Las descargas se verifican con SHA-256; el instalador requiere tu confirmación. Windows puede advertir que la aplicación no está firmada.</small></p>
+</div>
 <div id="lanPanel" class="float ui" aria-label="Sala Wi-Fi">
   <div class="btns" style="justify-content:space-between;align-items:center"><h3>Sala Wi-Fi</h3><button class="tb" id="lanClose" aria-label="Cerrar panel">✕</button></div>
   <p id="lanStatus" role="status">Comparte una vista de este tablero con el aula, sin Internet.</p>
@@ -2728,6 +2757,7 @@ async function openBoard(id){
     if(S.board&&!await prepareClose())return false;
     const b=await Store.get(id);if(!PizarraCore.active(b))return false;
     if(pdfJob)pdfJob.cancelled=true;
+    if(typeof cancelTizaGeneration==='function')cancelTizaGeneration(true);
     if(typeof stopLanSharing==='function')await stopLanSharing();
     clearTimeout(saveTimer);saveTimer=null;clearTimeout(viewSaveT);closeMenus();if(S.crop)endCrop();hideCommentPop();if(S.presenting)exitPresent();closeSearch();
     S.board=b;S.items=b.items||[];S.assets=b.assets||{};imgCache.clear();
@@ -2952,6 +2982,7 @@ $('#clShow').onchange = e => { S.showComments = e.target.checked; if (!S.showCom
 </script>
 <script src="features.js"></script>
 <script src="advanced.js"></script>
+<script src="tiza-ui.js"></script>
 <script>
 window.addEventListener('resize',requestRender);
 window.addEventListener('beforeunload',e=>{if(!IS_ELECTRON&&(saveTimer||saving||saveRevision!==savedRevision||saveFailed||S.editingId)){commitEdit();saveNow();e.preventDefault();e.returnValue='';}});

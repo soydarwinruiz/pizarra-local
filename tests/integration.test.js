@@ -9,9 +9,9 @@ test('scripts válidos e incluidos en el paquete de escritorio',()=>{
   const html=read('index.html');
   const inline=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
   assert.equal(inline.length,2);
-  for(const source of [...inline,read('core.js'),read('features.js'),read('advanced.js'),read('main.js'),read('preload.js'),read('lan.js'),read('guest/guest.js')])new vm.Script(source);
+  for(const source of [...inline,read('core.js'),read('features.js'),read('advanced.js'),read('main.js'),read('preload.js'),read('lan.js'),read('guest/guest.js'),read('tiza-client.js'),read('updater.js'),read('tiza-ui.js')])new vm.Script(source);
   const files=JSON.parse(read('package.json')).build.files;
-  for(const name of ['index.html','main.js','core.js','features.js','advanced.js','preload.js','lan.js','guest/**/*'])assert.ok(files.includes(name),name);
+  for(const name of ['index.html','main.js','core.js','features.js','advanced.js','preload.js','lan.js','guest/**/*','tiza-client.js','updater.js','tiza-ui.js'])assert.ok(files.includes(name),name);
   assert.ok(html.indexOf('src="core.js"')<html.indexOf('src="features.js"'));
   assert.ok(html.indexOf('src="features.js"')<html.lastIndexOf('<script>'));
   for(const id of ['librarySearch','libraryFilter','boardList','versionsBtn','backupAll','restoreAll','layersPanel','layerList','backgroundSelect','teachMenu','settingsBtn','pdfProgress','pdfCancel','fileLibrary'])assert.ok(html.includes('id="'+id+'"'),id);
@@ -58,4 +58,19 @@ test('banco de plantillas independiente y con acceso desde el menú',()=>{
   assert.ok(advanced.includes('PizarraCore.instantiateTemplate'));
   const inline=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
   new vm.Script(inline[0]+'\n'+features+'\n'+advanced+'\n'+inline[1]);
+});
+
+test('IA y actualizaciones integradas sin acceso al tablero ni URLs arbitrarias',()=>{
+  const html=read('index.html'),main=read('main.js'),ui=read('tiza-ui.js'),features=read('features.js'),advanced=read('advanced.js'),preload=read('preload.js');
+  for(const id of ['aiTizaBtn','tizaPanel','tizaGenerate','tizaInsert','updateBtn','updatePanel','updateDownload','updateInstall'])assert.ok(html.includes('id="'+id+'"'),id);
+  assert.ok(ui.includes('aiApi.generate(mode,topic)'));
+  assert.ok(ui.includes('PizarraCore.parseAiResource'));
+  assert.ok(ui.includes('PizarraCore.layoutAiResource'));
+  assert.ok(main.includes('await updater.verified()'));
+  assert.ok(main.includes('prepareClose()'));
+  assert.ok(main.includes('updater.check(),6*60*60*1000'));
+  assert.ok(preload.includes("exposeInMainWorld('PizarraAI'"));
+  assert.ok(preload.includes("exposeInMainWorld('PizarraUpdates'"));
+  const inline=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
+  new vm.Script(inline[0]+'\n'+features+'\n'+advanced+'\n'+ui+'\n'+inline[1]);
 });

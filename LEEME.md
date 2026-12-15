@@ -1,3 +1,34 @@
+# Pizarra Local 1.4.0
+
+Pizarra infinita, 100 % local, para educación y organización visual.
+
+## Novedades
+
+- Biblioteca: carpetas y etiquetas, búsqueda sin tildes, favoritos, archivados y papelera. Los tableros se pueden restaurar; eliminar definitivamente exige confirmación.
+- Copia completa de la biblioteca en JSON y restauración como copias nuevas. Puntos de restauración automáticos (aproximadamente cada 15 minutos de uso con guardado) y manuales; retención de 8 automáticos y 20 manuales por tablero. El historial requiere IndexedDB. Las copias manuales deben guardarse fuera de la aplicación para protegerse ante un fallo de disco.
+- Historial de edición incremental y guardado con confirmación de transacción; la app de escritorio intenta guardar antes de salir.
+- Capas: buscar, seleccionar, nombrar, ocultar, bloquear y cambiar orden. Los marcos se dibujan al fondo y los comentarios sobre los objetos.
+- Menú educativo: cuadrícula, papel rayado, pentagrama, fondo liso; modelos editables de regla (unidades del lienzo), transportador, plano cartesiano, fracciones, tabla, plan de clase y método científico.
+- Presentación: láser, foco visual y anotación persistente.
+- Importación PDF: selección de páginas (hasta 100 por operación), progreso y cancelación. Las páginas siguen siendo imágenes; la exportación por marco es PDF rasterizado mediante impresión. SVG sigue disponible como exportación vectorial.
+- Controles de mouse/touchpad y atajos de herramientas personalizables. Ajustes de interfaz para pantallas pequeñas.
+
+## Actualización y compatibilidad
+
+Antes de actualizar, exporta tus tableros desde la versión anterior. El almacenamiento de IndexedDB se migra de versión 1 a 2 sin borrar la tienda de tableros. La versión de escritorio y la de navegador conservan almacenes separados. No se promete compatibilidad de retroceso con 1.3 tras la migración; usa las copias JSON.
+
+Para usar la edición HTML, conserva index.html, core.js, features.js y la carpeta vendor juntos. Para escritorio, descarga el instalador o la versión portable desde Releases/Actions. La app no requiere Internet para editar. Los instaladores no están firmados.
+
+## Construcción y pruebas
+
+`npm ci`, `npm test`, `npm start`, `npm run dist:win`. También existen scripts para macOS y Linux, sin instaladores multiplataforma verificados en esta versión.
+
+## Alcance
+
+No incluye colaboración Wi-Fi, IA, Android, exportación PowerPoint, grabación, pluma Bézier editable ni todas las mejoras del plan 2.0. No sustituye un respaldo externo. PDF.js se conserva en la versión existente con evaluación deshabilitada al abrir PDFs; está pendiente actualizar y auditar las dependencias.
+
+---
+
 # Pizarra Local 1.3
 
 Pizarra infinita estilo Miro, 100 % local.

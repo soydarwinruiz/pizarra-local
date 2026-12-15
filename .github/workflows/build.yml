@@ -1,18 +1,16 @@
 name: Compilar app de escritorio
-
-# - Cada envío a main: compila para Windows (descargas en la pestaña Actions).
-# - Al publicar una release en GitHub: además adjunta los instaladores a esa release.
-# - También se puede lanzar a mano desde Actions → Run workflow.
 on:
   push:
     branches: [main]
-    paths: ['index.html', 'main.js', 'package.json', 'package-lock.json', 'icon.png', '.github/workflows/**']
+    paths: ['index.html', 'main.js', 'core.js', 'features.js', 'tests/**', 'package.json', 'package-lock.json', 'icon.png', 'vendor/**', '.github/workflows/**']
+  pull_request:
+    branches: [main]
   release:
     types: [published]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -24,6 +22,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm test
       - run: npm run dist:win
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -35,14 +34,29 @@ jobs:
 
   release:
     needs: build
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
+          name: pizarra-local-windows
           path: artifacts
-          merge-multiple: true
-      - uses: softprops/action-gh-release@v3
-        with:
-          files: artifacts/*
-          generate_release_notes: true
+      - name: Publicar instaladores de la versión
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v$(node -p 'require("./package.json").version')"
+          if [ "$EVENT_NAME" = "release" ]; then
+            gh release upload "$RELEASE_TAG" artifacts/*.exe
+          elif gh release view "$tag" >/dev/null 2>&1; then
+            echo "Ya existe $tag; se conservan sus instaladores."
+          else
+            gh release create "$tag" artifacts/*.exe --target "$GITHUB_SHA" --title "Pizarra Local ${tag#v}" --generate-notes --prerelease
+          fi

@@ -1,7 +1,7 @@
 {
   "name": "pizarra-local",
   "productName": "Pizarra Local",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Pizarra infinita colaborativa 100% local (estilo Miro)",
   "main": "main.js",
   "author": "Pizarra Local",
@@ -11,7 +11,8 @@
     "dist": "electron-builder --publish never",
     "dist:win": "electron-builder --win --publish never",
     "dist:mac": "electron-builder --mac --publish never",
-    "dist:linux": "electron-builder --linux --publish never"
+    "dist:linux": "electron-builder --linux --publish never",
+    "test": "node --test tests/*.test.js"
   },
   "devDependencies": {
     "electron": "^39.0.0",
@@ -24,7 +25,9 @@
       "index.html",
       "main.js",
       "icon.png",
-      "vendor/**/*"
+      "vendor/**/*",
+      "core.js",
+      "features.js"
     ],
     "icon": "icon.png",
     "directories": {

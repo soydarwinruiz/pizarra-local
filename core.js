@@ -86,5 +86,23 @@
     groups.push(group('Más acciones',extra));
     return groups;
   }
-  return {pageRange, inverse, apply, combine, active, normalizeSearch, rightDragStarted, contextEntries};
+  // Clone template objects and their assets without reusing IDs from another board.
+  function instantiateTemplate(template, makeId) {
+    const items=JSON.parse(JSON.stringify(template.items)),ids=new Map(items.map(i=>[i.id,makeId()])),groups=new Map(),assetIds=new Map(),assets=Object.create(null);
+    for(const i of items){
+      i.id=ids.get(i.id);
+      delete i.hidden;delete i.locked;
+      if(i.groupId){if(!groups.has(i.groupId))groups.set(i.groupId,makeId());i.groupId=groups.get(i.groupId);}
+      if(i.type==='connector'){
+        for(const end of [i.from,i.to])if(end.id){if(ids.has(end.id))end.id=ids.get(end.id);else delete end.id;}
+      }
+      if(i.type==='image'){
+        if(!Object.hasOwn(template.assets,i.asset))throw Error('Falta un recurso de imagen de la plantilla');
+        if(!assetIds.has(i.asset)){const id='a'+makeId();assetIds.set(i.asset,id);assets[id]=template.assets[i.asset];}
+        i.asset=assetIds.get(i.asset);
+      }
+    }
+    return {items,assets};
+  }
+  return {pageRange, inverse, apply, combine, active, normalizeSearch, rightDragStarted, contextEntries, instantiateTemplate};
 });

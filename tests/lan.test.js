@@ -1,0 +1,41 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {createLanService,isPrivateIPv4,sameSubnet,tokenMatches,jpegFromBase64}=require('../lan.js');
+test('IPv4 privadas y subred',()=>{
+  for(const ip of ['10.0.0.1','172.31.4.3','192.168.0.1','169.254.3.4'])assert.ok(isPrivateIPv4(ip));
+  for(const ip of ['8.8.8.8','127.0.0.1','172.32.0.1','::1','bad'])assert.equal(isPrivateIPv4(ip),false);
+  assert.ok(sameSubnet('192.168.1.5','192.168.1.8','255.255.255.0'));
+  assert.equal(sameSubnet('192.168.1.5','192.168.2.8','255.255.255.0'),false);
+  assert.equal(tokenMatches('Bearer abc','abc'),true);
+  assert.equal(tokenMatches('Bearer abd','abc'),false);
+  assert.throws(()=>jpegFromBase64('AAAA'));
+});
+const make=()=>createLanService({interfaces:()=>[{name:'test',address:'127.0.0.1',netmask:'255.0.0.0'}]});
+test('servidor real: autenticación, vista previa y bandeja moderada',async t=>{
+  const service=make();const s=await service.start('127.0.0.1',true,'Clase');
+  t.after(()=>service.stop(s.id));
+  const u=new URL(s.url),base=u.origin,headers={Authorization:'Bearer '+u.hash.slice(1),'X-Client-Id':'testclient123'};
+  const get=(p,h=headers)=>fetch(base+p,{headers:h});
+  assert.equal((await get('/',{})).status,200);
+  assert.equal((await get('/api/state',{})).status,401);
+  assert.equal((await get('/api/state',{...headers,Origin:'https://example.com'})).status,403);
+  let r=await get('/api/state');assert.equal(r.status,200);assert.equal((await r.json()).hasImage,false);
+  const frame=Buffer.from([255,216,255,217]);
+  service.publish(s.id,frame.toString('base64'),'Clase 2');
+  r=await get('/api/image');assert.equal(r.status,200);assert.deepEqual(Buffer.from(await r.arrayBuffer()),frame);
+  r=await fetch(base+'/api/note',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({name:'Estudiante',text:'Mi aporte'})});
+  assert.equal(r.status,201);const n=service.status(s.id).notes[0];assert.equal(n.text,'Mi aporte');
+  assert.equal(service.resolveNote(s.id,n.id),true);assert.equal(service.status(s.id).notes.length,0);
+  assert.equal(service.status(s.id).viewers,1);
+  assert.throws(()=>service.publish('otra-sala',frame.toString('base64'),'x'));
+  await service.stop(s.id);assert.throws(()=>service.status(s.id));
+});
+test('modo solo lectura y límites de entrada',async t=>{
+  const service=make();await assert.rejects(service.start('8.8.8.8',true,'x'));
+  const s=await service.start('127.0.0.1',false,'Lectura');t.after(()=>service.stop(s.id));
+  const u=new URL(s.url);
+  const r=await fetch(u.origin+'/api/note',{method:'POST',headers:{Authorization:'Bearer '+u.hash.slice(1),'Content-Type':'application/json'},body:JSON.stringify({text:'No permitido'})});
+  assert.equal(r.status,403);
+  assert.equal(service.status(s.id).notes.length,0);
+  assert.equal(await service.stop('otra'),false);
+});

@@ -23,6 +23,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Verificar barra monocroma en Electron
+        run: npx --no-install electron tests/toolbar-smoke.js
       - run: npm run dist:win
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -32,7 +34,7 @@ jobs:
         shell: pwsh
         run: |
           $v = node -p "require('./package.json').version"
-          if ($v -in @('1.8.0','1.9.0','1.10.0')) {
+          if ($v -in @('1.8.0','1.9.0','1.10.0','1.10.1')) {
             Copy-Item "dist/Trazo.Setup.$v.exe" "dist/Pizarra.Local.Setup.$v.exe"
             Copy-Item "dist/Trazo-$v-portable.exe" "dist/PizarraLocal-$v-portable.exe"
           }

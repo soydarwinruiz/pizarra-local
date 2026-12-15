@@ -1,7 +1,7 @@
 {
   "name": "pizarra-local",
   "productName": "Trazo",
-  "version": "1.10.0",
+  "version": "1.10.1",
   "description": "Trazo — pizarra infinita local para crear, enseñar y conectar ideas",
   "main": "main.js",
   "author": "Trazo",

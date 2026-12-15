@@ -3,17 +3,19 @@
 const aiApi=window.PizarraAI,updateApi=window.PizarraUpdates;
 let tizaJob=null,tizaResult=null,tizaConnected=false,tizaStatusEpoch=0,localAiChoosing=false,localAiScan=null;
 function appDisplayName(){try{return localStorage.getItem('pizarra-display-name')||'Trazo';}catch{return 'Trazo';}}
-function refreshAppDisplayName(){document.title=S.board?(S.board.name+' · '+appDisplayName()):appDisplayName();}
+function refreshAppDisplayName(){const name=appDisplayName();document.title=S.board?(S.board.name+' · '+name):name;document.querySelectorAll('[data-brand-name]').forEach(el=>el.textContent=name);$('#brandHome').title='Acerca de '+name;$('#brandHome').setAttribute('aria-label','Acerca de '+name);}
 async function changeAppDisplayName(){if(S.presenting)return;closeMenus();const value=await askText('Nombre visible de la aplicación',appDisplayName());if(value===null)return;const name=value.trim().slice(0,45);if(!name){toast('Escribe un nombre');return;}try{localStorage.setItem('pizarra-display-name',name);refreshAppDisplayName();toast('Nombre visible actualizado');}catch(e){toast('No se pudo guardar el nombre');}}
-function showAppAbout(){closeMenus();const modal=$('#modal');modal.replaceChildren();const title=document.createElement('h2');title.textContent=appDisplayName();const p=document.createElement('p');p.textContent='Pizarra infinita local · Los tableros permanecen en este equipo. Identificador de instalación: Pizarra Local.';const version=document.createElement('p');version.textContent='Edición de escritorio';if(updateApi)updateApi.info().then(s=>{version.textContent='Versión '+s.current;}).catch(()=>{});const buttons=document.createElement('div');buttons.className='btns';for(const [text,fn] of [['Cambiar nombre',()=>{closeModal();changeAppDisplayName();}],['Cerrar',closeModal]]){const b=document.createElement('button');b.className='bt';b.textContent=text;b.onclick=fn;buttons.append(b);}modal.append(title,p,version,buttons);$('#modalBg').classList.add('open');}
+function showAppAbout(){closeMenus();const modal=$('#modal');modal.replaceChildren();const title=document.createElement('h2');title.textContent=appDisplayName();const mark=document.createElement('img');mark.src='brand/logo.svg';mark.alt='';mark.width=72;mark.height=72;const p=document.createElement('p');p.textContent='Crea, enseña y conecta ideas. Pizarra infinita local. Tus tableros permanecen en este equipo.';const version=document.createElement('p');version.textContent='Edición de escritorio';if(updateApi)updateApi.info().then(s=>{version.textContent='Versión '+s.current;}).catch(()=>{});const buttons=document.createElement('div');buttons.className='btns';for(const [text,fn] of [['Cambiar nombre',()=>{closeModal();changeAppDisplayName();}],['Cerrar',closeModal]]){const b=document.createElement('button');b.className='bt';b.textContent=text;b.onclick=fn;buttons.append(b);}modal.append(mark,title,p,version,buttons);$('#modalBg').classList.add('open');}
 function tizaMessage(text){$('#tizaStatus').textContent=text;}
 function tizaControls(){
   $('#tizaGenerate').disabled=!aiApi||!tizaConnected||!!tizaJob||localAiChoosing||!S.board||!$('#tizaTopic').value.trim();
   $('#tizaCancel').disabled=!tizaJob;
   $('#tizaConnect').disabled=!aiApi||!!tizaJob||localAiChoosing;
-  $('#localAiBrowse').disabled=!aiApi||!!tizaJob||localAiChoosing;
+  for(const id of ['localAiBrowse','localAiFind','localAiPickEngine','localAiPickModel'])$('#'+id).disabled=!aiApi||!!tizaJob||localAiChoosing;
+  $('#localAiEngine').disabled=!localAiScan?.engines.length||localAiChoosing||!!tizaJob;
+  $('#localAiModel').disabled=!localAiScan?.models.length||localAiChoosing||!!tizaJob;
   $('#localAiStop').disabled=!aiApi||localAiChoosing;
-  $('#localAiApply').disabled=localAiChoosing||!!tizaJob||!localAiScan?.engines.length||!localAiScan?.models.length;
+  $('#localAiApply').disabled=localAiChoosing||!!tizaJob||!localAiScan?.engines.length||!localAiScan?.models.length||$('#localAiEngine').value===''||$('#localAiModel').value==='';
   $('#tizaMode').disabled=!!tizaJob;$('#tizaTopic').disabled=!!tizaJob;
   $('#tizaPreview').hidden=!tizaResult;
   $('#tizaInsert').disabled=!tizaResult||tizaResult.owner!==S.board||!!tizaJob;
@@ -26,7 +28,8 @@ async function checkTiza(){
   try{
     const state=await aiApi.status();if(epoch!==tizaStatusEpoch||tizaJob)return;
     tizaConnected=state.ok&&state.installed&&!state.busy;
-    $('#localAiFolder').textContent=state.folder||'No has seleccionado una carpeta.';
+    $('#localAiFolder').textContent=state.folder||'Selecciona los archivos o detecta una IA existente.';
+    if(!localAiScan){$('#localAiEnginePath').textContent=state.enginePath||'Motor sin seleccionar';$('#localAiModelPath').textContent=state.modelPath||'Modelo sin seleccionar';}
     tizaMessage(state.ok?(state.busy?'IA ocupada. Comprueba de nuevo.':(state.running?'Motor en ejecución · ':'Archivos listos · ')+state.model+' · sin Internet'):(state.error||'Selecciona la carpeta de IA.'));
   }catch(e){if(epoch===tizaStatusEpoch){tizaConnected=false;tizaMessage(e.message);}}
   tizaControls();
@@ -88,26 +91,49 @@ function insertTizaResource(){
 $('#aiTizaBtn').onclick=openTizaPanel;
 $('#tizaClose').onclick=()=>$('#tizaPanel').classList.remove('open');
 $('#tizaConnect').onclick=checkTiza;
-$('#localAiBrowse').onclick=async()=>{
+function showAiPaths(){
+  for(const [id,kind] of [['localAiEngine','engines'],['localAiModel','models']]){
+    const val=$('#'+id).value,list=localAiScan?.[kind]||[],item=val===''?null:list.find(i=>i.index===Number(val));
+    $('#'+id+'Path').textContent=item?.path||(kind==='engines'?'Motor sin seleccionar':'Modelo sin seleccionar');
+  }
+  tizaControls();
+}
+function renderAiScan(scan){
+  localAiScan=scan;$('#localAiConfig').hidden=false;$('#localAiFolder').textContent=scan.root;
+  for(const [id,entries,index] of [['localAiEngine',scan.engines,scan.engineIndex],['localAiModel',scan.models,scan.modelIndex]]){
+    const select=$('#'+id);select.replaceChildren();
+    if(!entries.length){const opt=document.createElement('option');opt.value='';opt.textContent='Sin archivos detectados';select.append(opt);}
+    for(const item of entries){const opt=document.createElement('option');opt.value=String(item.index);opt.textContent=item.label+(item.bytes?' · '+(item.bytes/1073741824).toFixed(2)+' GB':'');select.append(opt);}
+    if(entries.some(i=>i.index===index))select.value=String(index);
+  }
+  const errors=scan.invalid||[],info=[];
+  if(!scan.engines.length)info.push('No se encontró llama-server. Usa Elegir llama-server.');
+  if(!scan.models.length)info.push('No se encontró un GGUF válido. Usa Elegir archivo .gguf y busca en la carpeta archivos.');
+  for(const e of errors.slice(0,3))info.push(e.name+': '+e.reason);
+  if(scan.limited)info.push('Búsqueda limitada. Elige archivos específicos.');
+  $('#localAiDiagnostic').textContent=info.join(' ');
+  tizaMessage(scan.engines.length&&scan.models.length?'Motor y modelo encontrados. Confirma Usar estos archivos.':'Falta seleccionar uno de los archivos.');
+  showAiPaths();
+}
+async function pickAi(action){
   if(localAiChoosing||tizaJob||!aiApi)return;
   localAiChoosing=true;tizaControls();
-  try{
-    const scan=await aiApi.choose();if(!scan)return;
-    localAiScan=scan;$('#localAiConfig').hidden=false;$('#localAiFolder').textContent=scan.root;
-    for(const [id,entries] of [['localAiEngine',scan.engines],['localAiModel',scan.models]]){
-      const select=$('#'+id);select.replaceChildren();
-      for(const item of entries){const opt=document.createElement('option');opt.value=String(item.index);opt.textContent=item.label+(item.bytes?' · '+(item.bytes/1073741824).toFixed(2)+' GB':'');select.append(opt);}
-    }
-    tizaMessage(scan.engines.length&&scan.models.length?'Selecciona el motor y el modelo.':(!scan.engines.length?'No se encontró llama-server. Selecciona la carpeta raíz de la IA, no solo archivos.':'No se encontró un modelo GGUF válido.')+(scan.limited?' Búsqueda limitada: elige una carpeta más específica.':''));
-  }catch(e){tizaMessage('No se pudo buscar: '+e.message);}
+  try{const scan=await action();if(scan)renderAiScan(scan);}
+  catch(e){tizaMessage('No se pudo seleccionar: '+String(e.message||e).slice(0,300));}
   finally{localAiChoosing=false;tizaControls();}
-};
+}
+$('#localAiBrowse').onclick=()=>pickAi(()=>aiApi.choose());
+$('#localAiFind').onclick=()=>pickAi(()=>aiApi.findExisting());
+$('#localAiPickEngine').onclick=()=>pickAi(()=>aiApi.chooseFile('engine'));
+$('#localAiPickModel').onclick=()=>pickAi(()=>aiApi.chooseFile('model'));
+$('#localAiEngine').onchange=showAiPaths;
+$('#localAiModel').onchange=showAiPaths;
 $('#localAiApply').onclick=async()=>{
-  if(localAiChoosing||tizaJob||!localAiScan)return;
+  if(localAiChoosing||tizaJob||!localAiScan||$('#localAiEngine').value===''||$('#localAiModel').value==='')return;
   localAiChoosing=true;tizaControls();
   try{
     const state=await aiApi.configure(Number($('#localAiEngine').value),Number($('#localAiModel').value));
-    if(state){localAiScan=null;$('#localAiConfig').hidden=true;tizaResult=null;tizaConnected=state.ok&&state.installed&&!state.busy;$('#localAiFolder').textContent=state.folder;tizaMessage('Archivos autorizados · '+state.model+' · sin Internet');}
+    if(state){tizaResult=null;tizaConnected=state.ok&&state.installed&&!state.busy;$('#localAiFolder').textContent=state.folder;$('#localAiEnginePath').textContent=state.enginePath||'';$('#localAiModelPath').textContent=state.modelPath||'';$('#localAiDiagnostic').textContent='Archivos autorizados. Ya puedes generar un recurso.';tizaMessage('Archivos autorizados · '+state.model+' · sin Internet');}
   }catch(e){tizaMessage('No se pudo configurar: '+e.message);}
   finally{localAiChoosing=false;tizaControls();}
 };
@@ -118,6 +144,7 @@ $('#tizaTopic').oninput=tizaControls;
 $('#tizaGenerate').onclick=generateTiza;
 $('#tizaCancel').onclick=()=>cancelTizaGeneration();
 $('#tizaInsert').onclick=insertTizaResource;
+$('#brandHome').onclick=showAppAbout;
 tizaControls();refreshAppDisplayName();
 
 let updateState=null,updateBusy=false,lastNotified='';

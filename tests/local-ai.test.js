@@ -34,3 +34,23 @@ test('motor independiente: configura, inicia loopback, genera y cierra',async t=
   const reopened=createLocalAI({configDir:path.join(f.root,'config'),platform:'win32'});assert.equal((await reopened.status()).installed,true);
 });
 test('validación de temas y selección explícita',()=>{assert.throws(()=>validateTopic('otro','agua'));assert.throws(()=>validateTopic('flow','a'.repeat(1501)));assert.equal(validateTopic('lesson',' Agua ').topic,'Agua');});
+
+test('seleccionar motor de Tiza descubre automáticamente el GGUF hermano',async t=>{
+  const f=await fixture(t),scan=await inspectFolder(f.engine,{platform:'win32'});
+  assert.equal(scan.root,await fs.realpath(f.folder));assert.equal(scan.engines.length,1);assert.equal(scan.models.length,1);
+  assert.ok(scan.invalid.some(x=>x.name==='invalid.gguf'));
+});
+test('elegir GGUF directamente desde otra carpeta conserva el motor',async t=>{
+  const f=await fixture(t),other=path.join(f.root,'otro-modelo');await fs.mkdir(other);
+  const file=path.join(other,'otro.gguf');await fs.writeFile(file,Buffer.concat([Buffer.from('GGUF'),Buffer.alloc(2048)]));
+  const ai=createLocalAI({configDir:path.join(f.root,'config'),platform:'win32'});
+  t.after(()=>ai.stop());
+  let scan=await ai.chooseFile('engine',path.join(f.engine,'llama-server.exe'));
+  assert.equal(scan.engines.length,1);assert.equal(scan.models.length,0);
+  scan=await ai.chooseFile('model',file);
+  assert.equal(scan.engines.length,1);assert.equal(scan.models.length,1);
+  const cfg=ai.selection(scan.engineIndex,scan.modelIndex);
+  assert.notEqual(cfg.engine.root,cfg.model.root);
+  await ai.configure(cfg);const state=await ai.status();assert.equal(state.installed,true);assert.equal(state.modelPath,await fs.realpath(file));
+  await assert.rejects(ai.chooseFile('model',path.join(f.models,'invalid.gguf')),/GGUF/);
+});

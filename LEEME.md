@@ -1,3 +1,20 @@
+# Trazo 1.8.0 · Identidad gráfica y configuración de IA
+
+Trazo es la nueva identidad de Pizarra Local: marca, símbolo T con ramas, colores azul índigo y azul oscuro, logo del editor, icono de Windows, acceso directo, pantalla Acerca de, y sala Wi-Fi. El nombre técnico del repositorio y los identificadores de datos JSON/IndexedDB se mantienen.
+
+## Seleccionar la IA
+
+1. Abre el panel ✦ y pulsa **Detectar IA instalada**. Busca el motor y los modelos en la carpeta habitual de Tiza, aunque Tiza esté cerrado.
+2. Si falta un archivo, pulsa **Elegir llama-server…** o **Elegir archivo .gguf…**. Pueden estar en carpetas distintas. En Tiza, el modelo suele estar en `%APPDATA%\Planeador Docente\ia-local\archivos` y el motor en la carpeta hermana `motor-b12815`. Al elegir una de esas carpetas, Trazo busca también en la carpeta raíz.
+3. Revisa ambas rutas, pulsa **Usar estos archivos** y autoriza únicamente un motor de confianza. La selección queda guardada. Si se detecta una cabecera incorrecta o un archivo incompleto, se explica el motivo. La detección no equivale a verificar todo el contenido del modelo: si no existe un GGUF completo, se necesita localizarlo o descargarlo.
+4. Genera un borrador. Trazo no necesita Tiza abierto. Puede consumir RAM adicional si ambos cargan el modelo.
+
+## Migración y actualización
+
+Se mantiene el appId `local.pizarra.app` y el perfil de datos de Pizarra Local, con sus tableros, plantillas y configuración. Haz una copia externa de tus datos antes de actualizar. La versión 1.8.0 publica instalador y portable con los nombres nuevos Trazo y los dos nombres antiguos como copias de transición para que los actualizadores 1.6 y 1.7 puedan reconocerla. Después de instalarla, el actualizador reconoce los nombres nuevos. Los ejecutables aún no están firmados.
+
+---
+
 # Trazo (Pizarra Local 1.7.0) · IA independiente
 
 ## Reutilizar un modelo instalado

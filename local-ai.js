@@ -10,46 +10,55 @@ function validateTopic(mode,topic){
 }
 function inside(root,file){const r=path.relative(root,file);return !!r&&!r.startsWith('..'+path.sep)&&r!=='..'&&!path.isAbsolute(r);}
 function engineName(platform){return platform==='win32'?'llama-server.exe':'llama-server';}
-async function inspectFolder(folder,{platform=process.platform}={}){
-  const root=await fsp.realpath(folder);
-  if(!(await fsp.stat(root)).isDirectory())throw Error('Selecciona una carpeta');
-  if(path.parse(root).root===root)throw Error('Selecciona la carpeta de la IA, no toda la unidad');
-  const engines=[],models=[];let count=0,limited=false;
+async function inspectFile(file,kind,platform=process.platform,root=null){
+  if(!['engine','model'].includes(kind))throw Error('Tipo de archivo no válido');
+  const resolved=await fsp.realpath(file),name=path.basename(resolved).toLowerCase(),st=await fsp.stat(resolved);
+  if(!st.isFile()||!st.size)throw Error('El archivo está vacío o no es un archivo');
+  if(kind==='engine'&&name!==engineName(platform))throw Error('Selecciona '+engineName(platform));
+  if(kind==='model'){
+    if(!name.endsWith('.gguf'))throw Error('Selecciona un archivo .gguf completo, no un ZIP ni una descarga parcial');
+    const fd=await fsp.open(resolved,'r');const header=Buffer.alloc(4);let bytesRead;
+    try{({bytesRead}=await fd.read(header,0,4,0));}finally{await fd.close();}
+    if(bytesRead!==4||header.toString('ascii')!=='GGUF'||st.size<=1024)throw Error('El archivo no tiene una cabecera GGUF válida o está incompleto');
+  }
+  const base=root?await fsp.realpath(root):path.dirname(resolved);
+  if(!inside(base,resolved))throw Error('El archivo está fuera de la carpeta autorizada');
+  return {file:resolved,root:base,size:st.size,mtime:st.mtimeMs,label:path.relative(base,resolved)};
+}
+async function inspectFolder(folder,{platform=process.platform,expandKnown=true}={}){
+  const selected=await fsp.realpath(folder);
+  if(!(await fsp.stat(selected)).isDirectory())throw Error('Selecciona una carpeta');
+  if(path.parse(selected).root===selected)throw Error('Selecciona la carpeta de la IA, no toda la unidad');
+  const parent=path.dirname(selected),leaf=path.basename(selected).toLowerCase();
+  // Tiza guarda el motor y los GGUF en carpetas hermanas bajo ia-local.
+  const root=expandKnown&&path.basename(parent).toLowerCase()==='ia-local'&&(/^(motor(?:-|$)|archivos$|modelos$)/.test(leaf))?parent:selected;
+  const engines=[],models=[],invalid=[];let count=0,limited=false;
   async function walk(dir,depth){
-    if(depth>4||limited)return;
+    if(depth>5||limited)return;
     let entries;try{entries=await fsp.readdir(dir,{withFileTypes:true});}catch{if(dir===root)throw Error('No se puede abrir la carpeta');return;}
     for(const e of entries){
-      if(++count>4000){limited=true;break;}
+      if(++count>6000){limited=true;break;}
       if(e.isSymbolicLink())continue;
       const file=path.join(dir,e.name);
       if(e.isDirectory()){if(!['node_modules','.git','cache','respaldos'].includes(e.name.toLowerCase()))await walk(file,depth+1);continue;}
       if(!e.isFile())continue;
       const name=e.name.toLowerCase();
       if(name!==engineName(platform)&&!name.endsWith('.gguf'))continue;
-      const stat=await fsp.stat(file);
-      if(!stat.size)continue;
-      if(name===engineName(platform))engines.push({file,size:stat.size,mtime:stat.mtimeMs,label:path.relative(root,file)});
-      else{
-        // A real GGUF starts with its magic number. Reject ZIP, HTML and partial files.
-        const fd=await fsp.open(file,'r');let header=Buffer.alloc(4),bytesRead=0;
-        try{({bytesRead}=await fd.read(header,0,4,0));}finally{await fd.close();}
-        if(bytesRead===4&&header.toString('ascii')==='GGUF'&&stat.size>1024)models.push({file,size:stat.size,mtime:stat.mtimeMs,label:path.relative(root,file)});
-      }
+      const kind=name===engineName(platform)?'engine':'model';
+      try{const item=await inspectFile(file,kind,platform,root);(kind==='engine'?engines:models).push(item);}
+      catch(e){if(invalid.length<15)invalid.push({name:path.basename(file),reason:String(e.message||e).slice(0,160)});}
     }
   }
   await walk(root,0);
   engines.sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true}));
   models.sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true}));
-  // The installer of Tiza stores its engine and downloaded models in subfolders.
-  // Never read its database or its settings; the teacher picks the desired model.
-  return {root,engines,models,limited};
+  return {root,selected,engines,models,invalid,limited};
 }
 async function validateSelection(cfg,platform=process.platform){
-  if(!cfg||typeof cfg.root!=='string'||!cfg.engine||!cfg.model)throw Error('Selecciona primero la carpeta del motor y del modelo');
-  const root=await fsp.realpath(cfg.root);
-  for(const [key,expected] of [['engine',engineName(platform)],['model','.gguf']]){
-    const item=cfg[key],file=await fsp.realpath(item.file),name=path.basename(file).toLowerCase(),st=await fsp.stat(file);
-    if(file!==item.file||!inside(root,file)||!st.isFile()||(key==='engine'?name!==expected:!name.endsWith(expected))||st.size!==item.size||st.mtimeMs!==item.mtime)throw Error('Los archivos de IA cambiaron. Vuelve a seleccionar y autorizar la carpeta.');
+  if(!cfg||typeof cfg.root!=='string'||!cfg.engine||!cfg.model)throw Error('Selecciona primero el motor y el archivo GGUF');
+  for(const key of ['engine','model']){
+    const item=cfg[key],current=await inspectFile(item.file,key,platform,item.root||cfg.root);
+    if(current.file!==item.file||current.size!==item.size||current.mtime!==item.mtime)throw Error('Los archivos de IA cambiaron. Vuelve a seleccionar y autorizar el motor y el modelo.');
   }
   return cfg;
 }
@@ -72,10 +81,29 @@ function createLocalAI({configDir,platform=process.platform,fetchImpl=fetch,spaw
   const configFile=path.join(configDir,'ia-independiente.json');
   let scan=null,config=null,job=null,server=null,idle=null;
   try{const st=fs.statSync(configFile);if(st.size<16000)config=JSON.parse(fs.readFileSync(configFile,'utf8'));}catch{}
+  function scanState(){
+    return {root:scan.root,selected:scan.selected||scan.root,engines:scan.engines.map((x,i)=>({index:i,label:x.label,path:x.file})),models:scan.models.map((x,i)=>({index:i,label:x.label,path:x.file,bytes:x.size})),invalid:scan.invalid||[],limited:!!scan.limited,engineIndex:scan.engineIndex||0,modelIndex:scan.modelIndex||0};
+  }
   async function discover(folder){
     if(job)throw Error('Cancela la generación antes de cambiar la carpeta');
     scan=await inspectFolder(folder,{platform});
-    return {root:scan.root,engines:scan.engines.map((x,i)=>({index:i,label:x.label})),models:scan.models.map((x,i)=>({index:i,label:x.label,bytes:x.size})),limited:scan.limited};
+    return scanState();
+  }
+  async function chooseFile(kind,file){
+    if(job)throw Error('Cancela la generación antes de cambiar los archivos');
+    const item=await inspectFile(file,kind,platform);
+    if(!scan){
+      scan={root:config?.root||path.dirname(item.file),engines:[],models:[],invalid:[],limited:false};
+      // Preserve the other previously authorized file if it is still valid.
+      if(config)for(const k of ['engine','model'])try{
+        const old=await inspectFile(config[k].file,k,platform,config[k].root||config.root);
+        if(old.size===config[k].size&&old.mtime===config[k].mtime)scan[k==='engine'?'engines':'models'].push(old);
+      }catch{}
+    }
+    const list=kind==='engine'?scan.engines:scan.models,found=list.findIndex(x=>x.file===item.file);
+    const index=found<0?(list.push(item)-1):found;if(found>=0)list[found]=item;
+    scan[kind==='engine'?'engineIndex':'modelIndex']=index;
+    scan.invalid=[];return scanState();
   }
   function selection(engineIndex,modelIndex){
     if(!scan||!Number.isInteger(engineIndex)||!Number.isInteger(modelIndex)||!scan.engines[engineIndex]||!scan.models[modelIndex])throw Error('Selecciona el motor y el modelo detectados');
@@ -104,7 +132,7 @@ function createLocalAI({configDir,platform=process.platform,fetchImpl=fetch,spaw
   }
   async function status(){
     const busy=!!job;
-    try{await validateSelection(config,platform);return {ok:true,installed:true,model:path.basename(config.model.file),folder:config.root,engine:path.basename(config.engine.file),busy,running:!!server&&!server.done};}
+    try{await validateSelection(config,platform);return {ok:true,installed:true,model:path.basename(config.model.file),folder:config.root,engine:path.basename(config.engine.file),enginePath:config.engine.file,modelPath:config.model.file,busy,running:!!server&&!server.done};}
     catch(e){return {ok:false,installed:false,busy,folder:config?.root||'',error:String(e.message||e).slice(0,300)};}
   }
   async function ensure(signal){
@@ -155,6 +183,6 @@ function createLocalAI({configDir,platform=process.platform,fetchImpl=fetch,spaw
   }
   function cancel(){if(!job)return false;job.abort();return true;}
   async function stop(){cancel();await stopEngine();}
-  return {discover,selection,configure,status,generate,cancel,stop};
+  return {discover,chooseFile,selection,configure,status,generate,cancel,stop};
 }
-module.exports={createLocalAI,inspectFolder,validateSelection,validateTopic,promptFor,inside};
+module.exports={createLocalAI,inspectFolder,inspectFile,validateSelection,validateTopic,promptFor,inside};

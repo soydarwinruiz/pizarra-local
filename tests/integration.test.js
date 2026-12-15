@@ -11,7 +11,7 @@ test('scripts válidos e incluidos en el paquete de escritorio',()=>{
   assert.equal(inline.length,2);
   for(const source of [...inline,read('core.js'),read('features.js'),read('advanced.js'),read('main.js'),read('preload.js'),read('lan.js'),read('guest/guest.js'),read('tiza-client.js'),read('local-ai.js'),read('updater.js'),read('tiza-ui.js')])new vm.Script(source);
   const files=JSON.parse(read('package.json')).build.files;
-  for(const name of ['index.html','main.js','core.js','features.js','advanced.js','preload.js','lan.js','guest/**/*','tiza-client.js','local-ai.js','updater.js','tiza-ui.js'])assert.ok(files.includes(name),name);
+  for(const name of ['index.html','main.js','core.js','features.js','advanced.js','preload.js','lan.js','guest/**/*','tiza-client.js','local-ai.js','updater.js','tiza-ui.js','brand/**/*'])assert.ok(files.includes(name),name);
   assert.ok(html.indexOf('src="core.js"')<html.indexOf('src="features.js"'));
   assert.ok(html.indexOf('src="features.js"')<html.lastIndexOf('<script>'));
   for(const id of ['librarySearch','libraryFilter','boardList','versionsBtn','backupAll','restoreAll','layersPanel','layerList','backgroundSelect','teachMenu','settingsBtn','pdfProgress','pdfCancel','fileLibrary'])assert.ok(html.includes('id="'+id+'"'),id);
@@ -86,5 +86,27 @@ test('IA independiente con selección nativa y nombre visible compatible con act
   assert.ok(local.includes('shell:false'));
   assert.ok(ui.includes('pizarra-display-name'));
   assert.equal(pkg.build.appId,'local.pizarra.app');
-  assert.equal(pkg.productName,'Pizarra Local');
+  assert.equal(pkg.productName,'Trazo');
+});
+
+test('selector manual de GGUF y detección de instalación conocida',()=>{
+  const html=read('index.html'),main=read('main.js'),ui=read('tiza-ui.js'),pre=read('preload.js');
+  for(const id of ['localAiFind','localAiPickEngine','localAiPickModel','localAiDiagnostic','localAiEnginePath','localAiModelPath'])assert.ok(html.includes('id="'+id+'"'),id);
+  assert.ok(main.includes("properties:['openFile']"));assert.ok(main.includes("extensions:['gguf']"));
+  assert.ok(ui.includes("aiApi.chooseFile('model')"));
+  assert.ok(pre.includes("pizarra-ai:findExisting"));
+});
+
+test('identidad Trazo completa, perfil anterior y actualizaciones de transición',()=>{
+  const pkg=JSON.parse(read('package.json')),html=read('index.html'),main=read('main.js'),guest=read('guest/index.html'),workflow=read('.github/workflows/build.yml');
+  assert.equal(pkg.productName,'Trazo');assert.equal(pkg.build.productName,'Trazo');assert.equal(pkg.build.nsis.shortcutName,'Trazo');
+  assert.equal(pkg.build.appId,'local.pizarra.app');
+  assert.ok(main.includes("app.setPath('userData',profile)"));
+  assert.ok(main.includes("app.setPath('sessionData',profile)"));
+  assert.ok(main.includes("path.join(app.getPath('appData'),'Pizarra Local')"));
+  assert.ok(main.indexOf("app.setPath('userData',profile)")<main.indexOf('createLocalAI({configDir:'));
+  assert.ok(html.includes('id="brandHome"'));assert.ok(html.includes('src="brand/logo.svg"'));assert.ok(guest.includes('src="/logo.svg"'));
+  assert.ok(workflow.includes('Pizarra.Local.Setup.$v.exe'));assert.ok(workflow.includes('PizarraLocal-$v-portable.exe'));
+  const png=fs.readFileSync(path.join(root,'icon.png'));assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  assert.equal(png.readUInt32BE(16),512);assert.equal(png.readUInt32BE(20),512);
 });

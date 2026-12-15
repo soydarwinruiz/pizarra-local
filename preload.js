@@ -11,11 +11,9 @@ contextBridge.exposeInMainWorld('PizarraLAN',{
 
 contextBridge.exposeInMainWorld('PizarraAI',{
   status:()=>ipcRenderer.invoke('pizarra-ai:status'),
-  choose:()=>ipcRenderer.invoke('pizarra-ai:choose'),
-  chooseFile:kind=>ipcRenderer.invoke('pizarra-ai:chooseFile',kind),
-  findExisting:()=>ipcRenderer.invoke('pizarra-ai:findExisting'),
-  configure:(engine,model)=>ipcRenderer.invoke('pizarra-ai:configure',engine,model),
-  stop:()=>ipcRenderer.invoke('pizarra-ai:stop'),
+  discover:()=>ipcRenderer.invoke('pizarra-ai:discover'),
+  chooseDescriptor:()=>ipcRenderer.invoke('pizarra-ai:chooseDescriptor'),
+  configureManual:(address,key,model)=>ipcRenderer.invoke('pizarra-ai:configureManual',address,key,model),
   generate:(mode,topic)=>ipcRenderer.invoke('pizarra-ai:generate',mode,topic),
   cancel:()=>ipcRenderer.invoke('pizarra-ai:cancel')
 });
@@ -27,6 +25,8 @@ contextBridge.exposeInMainWorld('PizarraUpdates',{
   install:()=>ipcRenderer.invoke('pizarra-update:install'),
   savePortable:()=>ipcRenderer.invoke('pizarra-update:savePortable'),
   page:()=>ipcRenderer.invoke('pizarra-update:page'),
+  browserDownload:()=>ipcRenderer.invoke('pizarra-update:browserDownload'),
+  importLocal:()=>ipcRenderer.invoke('pizarra-update:importLocal'),
   onState:fn=>{
     if(typeof fn!=='function')return;
     const handler=(_e,state)=>fn(state);

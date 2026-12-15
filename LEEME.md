@@ -1,3 +1,12 @@
+# Trazo 1.9.0 · Núcleo IA y actualización fiable
+
+- **Actualizador corregido.** Se usa la pila HTTP de Node.js en lugar de depender de Response.url de Electron, que no es fiable. Se comprueba cada redirección HTTPS y se intenta la API oficial de activos de GitHub si falla el enlace directo. Se conserva SHA-256 y tamaño. Si ambas rutas fallan, puedes abrir la descarga en el navegador y seleccionar el archivo descargado para verificarlo dentro de Trazo. Nunca se ejecuta un archivo sin verificación y confirmación.
+- **Una sola IA compartida.** Trazo funciona como cliente del Núcleo IA independiente. El motor y el modelo se configuran allí, no en Trazo. Conecta desde ✦ Núcleo IA: detectar servicio, seleccionar su JSON de conexión o introducir dirección local y clave. No arranca ni apaga llama.cpp. Cerrar Trazo no apaga el servicio; cancelar aborta solo su petición. Se mantienen los recursos editables y su vista previa.
+- **Contrato del núcleo:** [NUCLEO-IA.md](NUCLEO-IA.md) define el protocolo propuesto de descubrimiento y API compatible con OpenAI. El servidor del núcleo es un proyecto independiente; falta validar la integración con su implementación real. Las pruebas de Trazo usan un servidor HTTP local simulado.
+- **Migración:** no se eliminan los archivos de modelos ni la configuración IA anterior. El actualizador nuevo llega instalando 1.9.0; si la versión anterior no consigue descargar, abre Releases en el navegador e instala manualmente el ejecutable oficial de Trazo 1.9.0 una vez. Se mantiene la carpeta de datos y appId.
+
+---
+
 # Trazo 1.8.0 · Identidad gráfica y configuración de IA
 
 Trazo es la nueva identidad de Pizarra Local: marca, símbolo T con ramas, colores azul índigo y azul oscuro, logo del editor, icono de Windows, acceso directo, pantalla Acerca de, y sala Wi-Fi. El nombre técnico del repositorio y los identificadores de datos JSON/IndexedDB se mantienen.

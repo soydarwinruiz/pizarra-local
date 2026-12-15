@@ -1,9 +1,9 @@
 // Trazo — envoltorio de escritorio (Electron)
-const {app, BrowserWindow, Menu, shell, dialog, ipcMain, net} = require('electron');
+const {app, BrowserWindow, Menu, shell, dialog, ipcMain, safeStorage} = require('electron');
 const path = require('path');
 const {pathToFileURL}=require('node:url');
 const {createLanService}=require('./lan.js');
-const {createLocalAI}=require('./local-ai.js');
+const {createCoreClient}=require('./core-ai-client.js');
 const {createUpdater}=require('./updater.js');
 const fs=require('node:fs');
 // Preserve the exact data/profile identity of installed Pizarra Local versions.
@@ -14,14 +14,22 @@ fs.mkdirSync(profile,{recursive:true});
 app.setPath('userData',profile);
 app.setPath('sessionData',profile);
 if(process.platform==='win32')app.setAppUserModelId('local.pizarra.app');
-const localAI=createLocalAI({configDir:app.getPath('userData')});
-let aiChoosing=false,aiConfiguring=false;
+function secureStorage(){
+  if(!safeStorage.isEncryptionAvailable()||(process.platform==='linux'&&safeStorage.getSelectedStorageBackend?.()==='basic_text'))throw Error('El almacén seguro de claves no está disponible. Usa el archivo de conexión del Núcleo IA.');
+}
+const coreAI=createCoreClient({
+  appData:app.getPath('appData'),configDir:app.getPath('userData'),
+  seal:key=>{secureStorage();return safeStorage.encryptString(key).toString('base64');},
+  unseal:value=>{secureStorage();return safeStorage.decryptString(Buffer.from(value,'base64'));}
+});
+let aiChoosing=false,updateChoosing=false;
 const portable=!!process.env.PORTABLE_EXECUTABLE_DIR;
 let updateTimer=null,installBusy=false;
 const updater=createUpdater({
   current:app.getVersion(),portable,supported:app.isPackaged&&process.platform==='win32',
   cacheDir:path.join(app.getPath('userData'),'actualizaciones'),
-  fetchImpl:(...args)=>net.fetch(...args),
+  // Node fetch supports explicit redirects and does not have Electron net.fetch's URL bug.
+  fetchImpl:(...args)=>fetch(...args),
   notify:state=>{if(win&&!win.isDestroyed()&&!win.webContents.isDestroyed())win.webContents.send('pizarra-update:state',state);}
 });
 
@@ -44,54 +52,22 @@ const lanHandlers={
 };
 for(const [name,handler] of Object.entries(lanHandlers))ipcMain.handle('pizarra-lan:'+name,hostOnly(handler));
 const aiHandlers={
-  status:()=>localAI.status(),
-  choose:async()=>{
-    if(aiChoosing||aiConfiguring)throw Error('Ya hay una selección de carpeta en curso');
+  status:()=>coreAI.status(),
+  discover:()=>coreAI.useDiscovery(),
+  chooseDescriptor:async()=>{
+    if(aiChoosing)throw Error('Ya hay una selección de archivo en curso');
     aiChoosing=true;
     try{
-      const state=await localAI.status();if(state.busy)throw Error('Cancela la generación antes de elegir otra carpeta');
-      const hint=path.join(app.getPath('appData'),'Planeador Docente','ia-local');
-      const result=await dialog.showOpenDialog(win,{title:'Carpeta con llama.cpp y el modelo GGUF',properties:['openDirectory'],defaultPath:state.folder||(fs.existsSync(hint)?hint:app.getPath('documents'))});
+      const state=await coreAI.status();if(state.busy)throw Error('Cancela primero la generación');
+      const hint=path.join(app.getPath('appData'),'Nucleo IA');
+      const result=await dialog.showOpenDialog(win,{title:'Archivo de conexión del Núcleo IA',properties:['openFile'],defaultPath:fs.existsSync(hint)?hint:app.getPath('documents'),filters:[{name:'Conexión JSON',extensions:['json']}]});
       if(result.canceled||!result.filePaths.length)return null;
-      return await localAI.discover(result.filePaths[0]);
+      return await coreAI.configureDescriptor(result.filePaths[0]);
     }finally{aiChoosing=false;}
   },
-  chooseFile:async(kind)=>{
-    if(!['engine','model'].includes(kind))throw Error('Tipo de archivo inválido');
-    if(aiChoosing||aiConfiguring)throw Error('Ya hay una selección de archivos en curso');
-    aiChoosing=true;
-    try{
-      const state=await localAI.status();if(state.busy)throw Error('Cancela la generación antes de elegir archivos');
-      const base=path.join(app.getPath('appData'),'Planeador Docente','ia-local');
-      const hint=kind==='model'?path.join(base,'archivos'):base;
-      const existing=kind==='model'?state.modelPath:state.enginePath;
-      const result=await dialog.showOpenDialog(win,{title:kind==='model'?'Selecciona el modelo GGUF':'Selecciona llama-server',properties:['openFile'],defaultPath:existing||(fs.existsSync(hint)?hint:app.getPath('documents')),filters:kind==='model'?[{name:'Modelo GGUF',extensions:['gguf']}]:process.platform==='win32'?[{name:'Ejecutable llama-server',extensions:['exe']}]:[{name:'Archivos',extensions:['*']}]});
-      if(result.canceled||!result.filePaths.length)return null;
-      return await localAI.chooseFile(kind,result.filePaths[0]);
-    }finally{aiChoosing=false;}
-  },
-  findExisting:async()=>{
-    if(aiChoosing||aiConfiguring)throw Error('Ya hay una búsqueda en curso');
-    aiChoosing=true;
-    try{
-      const hint=path.join(app.getPath('appData'),'Planeador Docente','ia-local');
-      if(!fs.existsSync(hint))throw Error('No se encontró la carpeta habitual. Selecciona el motor y el modelo manualmente.');
-      return await localAI.discover(hint);
-    }finally{aiChoosing=false;}
-  },
-  configure:async(engineIndex,modelIndex)=>{
-    if(aiChoosing||aiConfiguring)throw Error('Ya hay una selección de carpeta en curso');
-    aiConfiguring=true;
-    try{
-      const cfg=localAI.selection(engineIndex,modelIndex);
-      const answer=await dialog.showMessageBox(win,{type:'warning',buttons:['Cancelar','Autorizar motor y modelo'],defaultId:0,cancelId:0,message:'¿Confiar en este motor local?',detail:'La pizarra ejecutará este programa instalado en tu equipo. Autoriza únicamente archivos obtenidos de una fuente de confianza.\nMotor: '+cfg.engine.file+'\nModelo: '+cfg.model.file+'\nNo se copiarán ni se modificarán los archivos.'});
-      if(answer.response!==1)return null;
-      return await localAI.configure(cfg);
-    }finally{aiConfiguring=false;}
-  },
-  generate:(mode,topic)=>{if(aiChoosing||aiConfiguring)throw Error('Termina la configuración de IA primero');return localAI.generate(mode,topic);},
-  cancel:()=>localAI.cancel(),
-  stop:()=>localAI.stop()
+  configureManual:(address,key,model)=>{if(aiChoosing)throw Error('Termina la selección de archivo');return coreAI.configureManual(address,key,model);},
+  generate:(mode,topic)=>{if(aiChoosing)throw Error('Termina la selección de archivo');return coreAI.generate(mode,topic);},
+  cancel:()=>coreAI.cancel()
 };
 for(const [name,handler] of Object.entries(aiHandlers))ipcMain.handle('pizarra-ai:'+name,hostOnly(handler));
 const updateHandlers={
@@ -100,6 +76,21 @@ const updateHandlers={
   download:()=>updater.download(),
   cancel:()=>updater.cancel(),
   page:()=>shell.openExternal(updater.page),
+  browserDownload:async()=>{
+    const url=updater.downloadUrl();
+    if(!url)throw Error('Busca una actualización disponible primero');
+    await shell.openExternal(url);return {ok:true};
+  },
+  importLocal:async()=>{
+    if(updateChoosing)throw Error('Ya hay una selección de archivo en curso');
+    updateChoosing=true;
+    try{
+      if(!updater.downloadUrl())throw Error('Busca una actualización disponible primero');
+      const result=await dialog.showOpenDialog(win,{title:'Seleccionar instalador descargado de GitHub para verificar',properties:['openFile'],defaultPath:app.getPath('downloads'),filters:[{name:'Ejecutable Windows',extensions:['exe']}]});
+      if(result.canceled||!result.filePaths.length)return null;
+      return await updater.importLocal(result.filePaths[0]);
+    }finally{updateChoosing=false;}
+  },
   install:async()=>{
     if(installBusy||portable)throw Error('Esta operación no está disponible en modo portable');
     installBusy=true;
@@ -108,7 +99,7 @@ const updateHandlers={
       const result=await dialog.showMessageBox(win,{type:'question',buttons:['Ahora no','Instalar y cerrar Pizarra'],defaultId:0,cancelId:0,message:'Instalar Trazo '+asset.version+'?',detail:'El archivo coincide con el tamaño y SHA-256 publicados en el repositorio oficial. Pizarra guardará el tablero y cerrará la sala Wi-Fi. El instalador puede mostrar una advertencia de Windows porque no tiene firma de código.'});
       if(result.response!==1)return {ok:false,cancelled:true};
       if(!await win.webContents.executeJavaScript('typeof prepareClose === "function" && prepareClose()'))throw Error('No se pudo confirmar el guardado. Exporta una copia antes de volver a intentar.');
-      await localAI.stop();await lan.stop();
+      coreAI.cancel();await lan.stop();
       const verified=await updater.verified();
       const error=await shell.openPath(verified.file);if(error)throw Error(error);
       app.quit();return {ok:true};
@@ -153,9 +144,9 @@ function createWindow() {
   win.once('ready-to-show', () => win.show());
   win.loadFile(path.join(__dirname, 'index.html'));
   const endLan=()=>lan.stop().catch(()=>{});
-  win.webContents.on('render-process-gone',()=>{endLan();localAI.stop().catch(()=>{});});
+  win.webContents.on('render-process-gone',()=>{endLan();coreAI.cancel();});
   win.webContents.on('did-start-navigation',(_event,url,isInPlace,isMainFrame)=>{if(isMainFrame&&!isInPlace)endLan();});
-  win.on('closed',()=>{endLan();localAI.stop().catch(()=>{});clearInterval(updateTimer);updateTimer=null;});
+  win.on('closed',()=>{endLan();coreAI.cancel();clearInterval(updateTimer);updateTimer=null;});
   if(app.isPackaged&&process.platform==='win32'){
     win.webContents.once('did-finish-load',()=>{setTimeout(()=>{if(win&&!win.isDestroyed())updater.check();},4000);});
     clearInterval(updateTimer);updateTimer=setInterval(()=>updater.check(),6*60*60*1000);updateTimer.unref?.();
@@ -170,7 +161,7 @@ function createWindow() {
         const answer=await dialog.showMessageBox(win,{type:'warning',buttons:['Volver a la pizarra','Salir sin confirmar el guardado'],defaultId:0,cancelId:0,message:'No se pudo confirmar el guardado. Puedes volver a intentar o exportar una copia.'});
         if(answer.response!==1)return;
       }
-      await localAI.stop();await lan.stop();allowClose=true;win.close();
+      coreAI.cancel();await lan.stop();allowClose=true;win.close();
     }catch(err){
       if(!win.isDestroyed())dialog.showMessageBox(win,{type:'error',message:'No se pudo confirmar el guardado.',detail:String(err.message||err)});
     }finally{closing=false;}
@@ -243,7 +234,7 @@ const template = [
       {label: 'Comentarios', click: () => run("document.getElementById('commentsBtn').click()")},
       {label: 'Sala Wi-Fi…', click: () => run('openLanPanel()')},
       {label: 'Mis plantillas…', click: () => run('showTemplateBank()')},
-      {label: 'IA local independiente…', click: () => run('openTizaPanel()')},
+      {label: 'Núcleo IA compartido…', click: () => run('openTizaPanel()')},
       {label: 'Modo oscuro', click: () => run("document.getElementById('themeBtn').click()")},
       {label: 'Presentar marcos', accelerator: 'F5', click: () => run('present()')},
       {type: 'separator'},
@@ -272,6 +263,6 @@ else {
     createWindow();
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
   });
-  app.on('before-quit',()=>{localAI.cancel();updater.cancel();clearInterval(updateTimer);lan.stop().catch(()=>{});});
+  app.on('before-quit',()=>{coreAI.cancel();updater.cancel();clearInterval(updateTimer);lan.stop().catch(()=>{});});
   app.on('window-all-closed', () => { if (!isMac) app.quit(); });
 }

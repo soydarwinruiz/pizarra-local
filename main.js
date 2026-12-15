@@ -1,5 +1,5 @@
 // Trazo — envoltorio de escritorio (Electron)
-const {app, BrowserWindow, Menu, shell, dialog, ipcMain, net} = require('electron');
+const {app, BrowserWindow, Menu, shell, dialog, ipcMain} = require('electron');
 const path = require('path');
 const {pathToFileURL}=require('node:url');
 const {createLanService}=require('./lan.js');
@@ -16,13 +16,14 @@ app.setPath('userData',profile);
 app.setPath('sessionData',profile);
 if(process.platform==='win32')app.setAppUserModelId('local.pizarra.app');
 const localAI=createLocalAI({configDir:app.getPath('userData'),root:sharedRoot(app.getPath('appData'))});
-let aiChoosing=false,aiConfiguring=false;
+let aiChoosing=false,aiConfiguring=false,updateChoosing=false;
 const portable=!!process.env.PORTABLE_EXECUTABLE_DIR;
 let updateTimer=null,installBusy=false;
 const updater=createUpdater({
   current:app.getVersion(),portable,supported:app.isPackaged&&process.platform==='win32',
   cacheDir:path.join(app.getPath('userData'),'actualizaciones'),
-  fetchImpl:(...args)=>net.fetch(...args),
+  // Node fetch: verify explicit HTTPS redirects and official GitHub asset hashes.
+  fetchImpl:(...args)=>fetch(...args),
   notify:state=>{if(win&&!win.isDestroyed()&&!win.webContents.isDestroyed())win.webContents.send('pizarra-update:state',state);}
 });
 
@@ -101,6 +102,21 @@ const updateHandlers={
   download:()=>updater.download(),
   cancel:()=>updater.cancel(),
   page:()=>shell.openExternal(updater.page),
+  browserDownload:async()=>{
+    const url=updater.downloadUrl();
+    if(!url)throw Error('Busca una actualización disponible primero');
+    await shell.openExternal(url);return {ok:true};
+  },
+  importLocal:async()=>{
+    if(updateChoosing)throw Error('Ya hay una selección de archivo en curso');
+    updateChoosing=true;
+    try{
+      if(!updater.downloadUrl())throw Error('Busca una actualización disponible primero');
+      const result=await dialog.showOpenDialog(win,{title:'Seleccionar instalador descargado de GitHub para verificar',properties:['openFile'],defaultPath:app.getPath('downloads'),filters:[{name:'Ejecutable Windows',extensions:['exe']}]});
+      if(result.canceled||!result.filePaths.length)return null;
+      return await updater.importLocal(result.filePaths[0]);
+    }finally{updateChoosing=false;}
+  },
   install:async()=>{
     if(installBusy||portable)throw Error('Esta operación no está disponible en modo portable');
     installBusy=true;
@@ -244,7 +260,7 @@ const template = [
       {label: 'Comentarios', click: () => run("document.getElementById('commentsBtn').click()")},
       {label: 'Sala Wi-Fi…', click: () => run('openLanPanel()')},
       {label: 'Mis plantillas…', click: () => run('showTemplateBank()')},
-      {label: 'IA local independiente…', click: () => run('openTizaPanel()')},
+      {label: 'Núcleo IA compartido…', click: () => run('openTizaPanel()')},
       {label: 'Modo oscuro', click: () => run("document.getElementById('themeBtn').click()")},
       {label: 'Presentar marcos', accelerator: 'F5', click: () => run('present()')},
       {type: 'separator'},

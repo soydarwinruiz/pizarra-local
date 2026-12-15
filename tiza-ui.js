@@ -151,13 +151,14 @@ let updateState=null,updateBusy=false,lastNotified='';
 const releasePage='https://github.com/soydarwinruiz/pizarra-local/releases';
 function renderUpdate(state){
   if(!state)return;updateState=state;
-  const phase=state.phase,available=['available','downloading','ready'].includes(phase);
+  const phase=state.phase,available=!!state.canRecover||['available','downloading','ready','verifying'].includes(phase);
   $('#updateCurrent').textContent='Versión instalada: '+state.current+(state.portable?' · Portable':'');
-  const labels={idle:'Todavía no se han consultado las versiones.',checking:'Buscando actualizaciones en GitHub…',current:'Ya tienes la versión más reciente disponible.',available:'Nueva versión '+state.version+(state.prerelease?' (preliminar)':'')+' · '+Math.round(state.size/1048576)+' MB.',downloading:'Descargando '+state.version+' · '+state.progress+'%',ready:'Descarga verificada. '+(state.portable?'Guarda el nuevo ejecutable sin reemplazar el que está abierto.':'Puedes instalarla después de guardar tu trabajo.'),error:state.error||'No se pudo completar la actualización.',unsupported:state.error||'Usa la página de descargas.'};
+  const labels={idle:'Todavía no se han consultado las versiones.',checking:'Buscando actualizaciones en GitHub…',current:'Ya tienes la versión más reciente disponible.',available:'Nueva versión '+state.version+(state.prerelease?' (preliminar)':'')+' · '+Math.round(state.size/1048576)+' MB.',downloading:'Descargando '+state.version+' · '+state.progress+'%',verifying:'Verificando el archivo descargado…',ready:'Descarga verificada. '+(state.portable?'Guarda el nuevo ejecutable sin reemplazar el que está abierto.':'Puedes instalarla después de guardar tu trabajo.'),error:state.error||'No se pudo completar la actualización.',unsupported:state.error||'Usa la página de descargas.'};
   $('#updateStatus').textContent=(labels[phase]||phase)+(phase==='available'&&state.error?' '+state.error:'');
   $('#updateProgress').hidden=phase!=='downloading'&&phase!=='ready';$('#updateProgress').value=state.progress||0;
-  $('#updateCheck').disabled=updateBusy||phase==='checking'||phase==='downloading'||phase==='ready';
-  $('#updateDownload').hidden=phase!=='available';$('#updateDownload').disabled=updateBusy;
+  $('#updateCheck').disabled=updateBusy||['checking','downloading','ready','verifying'].includes(phase);
+  $('#updateDownload').hidden=!state.canRecover;$('#updateDownload').disabled=updateBusy;$('#updateDownload').textContent=phase==='error'?'Reintentar descarga':'Descargar';
+  for(const id of ['updateBrowser','updateImport']){$('#'+id).hidden=!state.canRecover;$('#'+id).disabled=updateBusy;}
   $('#updateCancel').hidden=phase!=='downloading';
   $('#updateInstall').hidden=phase!=='ready';$('#updateInstall').disabled=updateBusy;
   $('#updateInstall').textContent=state.portable?'Guardar nuevo portable':'Instalar y cerrar';
@@ -171,12 +172,12 @@ async function updateAction(action){
   updateBusy=true;if(updateState)renderUpdate(updateState);
   try{
     const result=await updateApi[action]();
-    if(action==='check'||action==='download')renderUpdate(result);
+    if(['check','download','importLocal'].includes(action)&&result)renderUpdate(result);
     if(action==='savePortable'&&result?.ok)toast('Nueva versión portable guardada.');
   }catch(e){$('#updateStatus').textContent='No se completó la operación: '+String(e.message||e).slice(0,300);toast('No se pudo completar la actualización.');}
   finally{updateBusy=false;
     // Do not erase a transient error from the install/save dialog.
-    if(updateState){$('#updateCheck').disabled=['checking','downloading','ready'].includes(updateState.phase);$('#updateInstall').disabled=false;$('#updateDownload').disabled=false;}
+    if(updateState){$('#updateCheck').disabled=['checking','downloading','ready','verifying'].includes(updateState.phase);for(const id of ['updateInstall','updateDownload','updateBrowser','updateImport'])$('#'+id).disabled=false;}
   }
 }
 function openUpdatePanel(check=false){
@@ -190,6 +191,8 @@ $('#updateBtn').onclick=()=>openUpdatePanel();
 $('#updateClose').onclick=()=>$('#updatePanel').classList.remove('open');
 $('#updateCheck').onclick=()=>updateAction('check');
 $('#updateDownload').onclick=()=>updateAction('download');
+$('#updateBrowser').onclick=()=>updateAction('browserDownload');
+$('#updateImport').onclick=()=>updateAction('importLocal');
 $('#updateCancel').onclick=()=>updateApi?.cancel().catch(()=>{});
 $('#updateInstall').onclick=()=>updateAction(updateState?.portable?'savePortable':'install');
 $('#updatePage').onclick=()=>{if(updateApi)updateApi.page().catch(e=>toast(e.message));else window.open(releasePage,'_blank','noopener');};

@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('PizarraUpdates',{
   install:()=>ipcRenderer.invoke('pizarra-update:install'),
   savePortable:()=>ipcRenderer.invoke('pizarra-update:savePortable'),
   page:()=>ipcRenderer.invoke('pizarra-update:page'),
+  browserDownload:()=>ipcRenderer.invoke('pizarra-update:browserDownload'),
+  importLocal:()=>ipcRenderer.invoke('pizarra-update:importLocal'),
   onState:fn=>{
     if(typeof fn!=='function')return;
     const handler=(_e,state)=>fn(state);

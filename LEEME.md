@@ -1,4 +1,4 @@
-# Trazo 1.9.0 · Núcleo IA compartido
+# Trazo 1.10.0 · Núcleo IA compartido
 
 Trazo y Tiza 2.12 o posterior utilizan un único núcleo de IA independiente. Se inicia al generar, reutiliza el motor llama-server y el archivo GGUF ya instalados, atiende una solicitud a la vez y libera memoria después de cinco minutos sin uso. No se requiere abrir Tiza ni habilitar su permiso anterior. Los modelos y los tableros no se mueven ni se descargan de nuevo.
 
@@ -6,6 +6,8 @@ Trazo y Tiza 2.12 o posterior utilizan un único núcleo de IA independiente. Se
 2. Si no, abre ✦ → Detectar IA instalada → Usar estos archivos. Se busca en %APPDATA%\Planeador Docente\ia-local. También puedes elegir directamente el ejecutable y el GGUF que ya tienes.
 3. Genera un borrador y revísalo antes de insertarlo. Mientras Tiza genera, Trazo espera en la cola. Puedes cancelar tu solicitud sin cancelar la de Tiza.
 4. Liberar motor si está inactivo no interrumpe solicitudes ajenas.
+
+Se conserva además la corrección del actualizador de 1.9.0: redirecciones HTTPS verificadas, recuperación desde la API oficial de GitHub y selección del instalador descargado desde el navegador con verificación de tamaño y SHA-256. La implementación del cliente de descubrimiento propuesta en 1.9.0 se sustituye por el cliente bajo demanda incluido en ambas aplicaciones; no es necesario introducir URL ni clave manual.
 
 Se mantiene el appId, el perfil local y los datos de Pizarra Local/Trazo. Actualiza ambas aplicaciones: las versiones antiguas pueden seguir iniciando su propio motor. Las versiones de escritorio comparten el componente descrito en [NUCLEO-IA.md](NUCLEO-IA.md). El acceso solo es local al perfil del usuario y no hay servicio de Windows permanente. Los ejecutables todavía no están firmados.
 
